@@ -10,6 +10,7 @@ import {
   inscripcionesPacienteDieta,
   gruposNutricionales,
   alimentosGruposNutricionales,
+  coberturaDietaGrupo,
 } from '../data/mockData';
 
 const SIMULATED_LATENCY_MS = 250; // retardo artificial para probar el estado "cargando"
@@ -619,4 +620,103 @@ export async function getMostUsedFoodsByDiet(dietId, limit = DEFAULT_MOST_USED_L
   });
 
   return simulateRequest(rows.slice(0, limit));
+}
+// ============================================================
+// Reporte 5 — Comparación de menús entre dietas
+// ============================================================
+
+const ONLY_APPROVED_MENUS_R5 = true;
+
+// Sum of proportions must be exactly 100 to count as "cumplidas".
+const PROPORTIONS_TOTAL = 100;
+
+export async function getDietComparison(idsDieta) {
+  const dietIds = idsDieta.map((id) => Number(id));
+
+  const rows = [];
+
+  for (const dietId of dietIds) {
+    const dieta = dietas.find((d) => d.id_dieta === dietId);
+    if (!dieta) continue;
+
+    const approvedMenus = menus.filter((m) => {
+      if (Number(m.id_dieta) !== dietId) return false;
+      const estado = m.estado ?? m.estado_menu;
+      return !ONLY_APPROVED_MENUS_R5 || estado === 'aprobado';
+    });
+
+    const approvedMenuIds = new Set(approvedMenus.map((m) => m.id_menu));
+
+    // Foods in approved menus
+    const foodIds = new Set();
+    for (const item of contenidoMenuAlimento) {
+      if (approvedMenuIds.has(item.id_menu)) foodIds.add(item.id_alimento);
+    }
+
+    // Distribution by group
+    const groupCount = new Map();
+    for (const idAlimento of foodIds) {
+      const rel = alimentosGruposNutricionales.find((r) => r.id_alimento === idAlimento);
+      if (!rel) continue;
+      const g = gruposNutricionales.find((x) => x.id_grupo_nutricional === rel.id_grupo_nutricional);
+      if (!g) continue;
+      groupCount.set(g.nombre_grupo, (groupCount.get(g.nombre_grupo) || 0) + 1);
+    }
+    const distribucion_por_grupo = Array.from(groupCount.entries())
+      .map(([grupo, alimentos]) => ({ grupo, alimentos }))
+      .sort((a, b) => b.alimentos - a.alimentos || a.grupo.localeCompare(b.grupo, 'es'));
+
+    // Distribution by caloric level
+    const levelCount = { bajo: 0, medio: 0, alto: 0 };
+    for (const idAlimento of foodIds) {
+      const food = alimentos.find((a) => a.id_alimento === idAlimento);
+      if (food && levelCount[food.nivel_calorico] !== undefined) {
+        levelCount[food.nivel_calorico] += 1;
+      }
+    }
+    const distribucion_por_nivel = Object.entries(levelCount)
+      .filter(([, count]) => count > 0)
+      .map(([nivel_calorico, alimentos]) => ({ nivel_calorico, alimentos }));
+
+    // Criterion 1: proportions sum exactly 100 in every approved menu
+    let proporciones_cumplidas = null;
+    if (approvedMenus.length > 0 && approvedMenus.every((m) => m.proporciones)) {
+      proporciones_cumplidas = approvedMenus.every((m) => {
+        const p = m.proporciones;
+        const total = Number(p.entrante || 0) + Number(p.plato_fuerte || 0)
+          + Number(p.postre || 0) + Number(p.bebida || 0);
+        return total === PROPORTIONS_TOTAL;
+      });
+    }
+
+    // Criterion 2: all groups the diet covers are represented
+    const requiredGroupIds = coberturaDietaGrupo
+      .filter((c) => c.id_dieta === dietId)
+      .map((c) => c.id_grupo_nutricional);
+    let grupos_cubiertos = null;
+    if (requiredGroupIds.length > 0) {
+      const representedGroupIds = new Set();
+      for (const idAlimento of foodIds) {
+        const rel = alimentosGruposNutricionales.find((r) => r.id_alimento === idAlimento);
+        if (rel) representedGroupIds.add(rel.id_grupo_nutricional);
+      }
+      grupos_cubiertos = requiredGroupIds.every((gid) => representedGroupIds.has(gid));
+    }
+
+    // Criterion 3: cantidad_total_alimentos > 0 in every approved menu
+    let cantidad_total = null;
+    if (approvedMenus.length > 0 && approvedMenus.every((m) => m.cantidad_total_alimentos != null)) {
+      cantidad_total = approvedMenus.every((m) => Number(m.cantidad_total_alimentos) > 0);
+    }
+
+    rows.push({
+      id_dieta: dietId,
+      nombre_dieta: dieta.nombre_dieta,
+      distribucion_por_grupo,
+      distribucion_por_nivel,
+      criterios: { proporciones_cumplidas, grupos_cubiertos, cantidad_total },
+    });
+  }
+
+  return simulateRequest(rows);
 }

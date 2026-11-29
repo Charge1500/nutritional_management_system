@@ -22,6 +22,11 @@ const REPORTS = [
     title: 'Reporte 4: Desempeño por nivel calórico',
     description: 'Tasa de aceptación y puntuación promedio por nivel calórico.',
   },
+  {
+    path: '/reportes/comparacion-dietas',
+    title: 'Reporte 5: Comparación de menús entre dietas',
+    description: 'Distribución de alimentos por grupo y nivel calórico de los menús aprobados, con criterios de equilibrio.',
+  },
     {
     path: '/reportes/correlacion-calorica',
     title: 'Reporte 6.1: Correlación calórica por dieta',
