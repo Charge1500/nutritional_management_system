@@ -8,6 +8,11 @@ const REPORTS = [
     description: 'Menús generados automáticamente para una dieta, con creador, fecha y parámetros.',
   },
   {
+  path: '/reportes/alimentos-mas-utilizados',
+  title: 'Reporte 2: Alimentos más utilizados de una dieta',
+  description: 'Alimentos que más aparecen en los menús aprobados de una dieta, con su nivel calórico y grupo nutricional.',
+  },
+  {
     path: '/reportes/menus-validados',
     title: 'Reporte 3: Menús validados por revisor',
     description: 'Menús validados por un revisor, con fecha de validación y observaciones.',
