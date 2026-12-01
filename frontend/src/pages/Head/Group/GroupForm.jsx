@@ -1,38 +1,80 @@
 
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
-
-
-import { obtenerGrupoPorId,obtenerAlimentosDeGrupo } from "../../../services/nutritionalGroupService";
+import { obtenerGrupoPorId } from "../../../services/nutritionalGroupService";
 
 import { Input } from "../../../components/Input";
 import { Button } from "../../../components/Button";
 import { Card } from "../../../components/Card";
 
-
 export const GroupForm = () => {
-
-
-  const { id } = useParams();
   const navigate = useNavigate();
-
   const [searchParams] = useSearchParams();
 
+  // Obtener el ID desde la URL: ?id=1
   const idGrupo = searchParams.get("id");
+
+  // Si existe un ID, estamos editando.
   const modoEdicion = idGrupo !== null;
 
-  const grupoEditar = modoEdicion
-    ? obtenerGrupoPorId(Number(idGrupo))
-    : null;
+  // Grupo que vamos a editar.
+  const [grupoEditar, setGrupoEditar] = useState(null);
 
-  const [formData, setFormData] = useState(() => ({
-    nombre_grupo: grupoEditar?.nombre_grupo ?? "",
-    descripcion: grupoEditar?.descripcion ?? "",
-  }));
+  // Estados para controlar la petición.
+  const [cargando, setCargando] = useState(modoEdicion);
+  const [error, setError] = useState(null);
 
+  // Datos del formulario.
+  const [formData, setFormData] = useState({
+    nombre_grupo: "",
+    descripcion: "",
+  });
 
+  // Cargar el grupo desde el backend cuando estamos editando.
+  useEffect(() => {
+    if (!modoEdicion) {
+      setGrupoEditar(null);
+
+      setFormData({
+        nombre_grupo: "",
+        descripcion: "",
+      });
+
+      setCargando(false);
+      setError(null);
+
+      return;
+    }
+
+    const cargarGrupo = async () => {
+      try {
+        setCargando(true);
+        setError(null);
+
+        const datos = await obtenerGrupoPorId(idGrupo);
+
+        setGrupoEditar(datos);
+
+        // Rellenar los campos con los datos del grupo.
+        setFormData({
+          nombre_grupo: datos.nombre_grupo ?? "",
+          descripcion: datos.descripcion ?? "",
+        });
+      } catch (error) {
+        console.error("Error al cargar el grupo:", error);
+
+        setError(
+          error.response?.data?.mensaje ||
+            "No se pudo cargar el grupo nutricional."
+        );
+      } finally {
+        setCargando(false);
+      }
+    };
+
+    cargarGrupo();
+  }, [idGrupo, modoEdicion]);
 
   // Actualizar los valores del formulario.
   const handleChange = (e) => {
@@ -44,12 +86,40 @@ export const GroupForm = () => {
     }));
   };
 
-  // Comprobar si el grupo puede modificarse.
-  const alimentosAsociados = modoEdicion && grupoEditar
-    ? obtenerAlimentosDeGrupo(id)
-    : [];
+  // Los alimentos vienen incluidos en la respuesta del grupo.
+  const alimentosAsociados = grupoEditar?.alimentos ?? [];
 
+  // Comprobar si el grupo puede modificarse.
   const puedeEditar = alimentosAsociados.length === 0;
+
+  // Mostrar estado de carga.
+  if (cargando) {
+    return (
+      <Card className="p-8 text-center">
+        <p className="text-content-muted">
+          Cargando grupo nutricional...
+        </p>
+      </Card>
+    );
+  }
+
+  // Mostrar errores de la petición.
+  if (error) {
+    return (
+      <Card className="space-y-4 p-6">
+        <h2 className="font-semibold text-content">
+          {error}
+        </h2>
+
+        <Button
+          type="button"
+          onClick={() => navigate("/jefe/grupos")}
+        >
+          Volver a los grupos
+        </Button>
+      </Card>
+    );
+  }
 
   // Evitar acceder a un grupo inexistente.
   if (modoEdicion && !grupoEditar) {
@@ -73,7 +143,7 @@ export const GroupForm = () => {
     );
   }
 
-  // Aplicar la restricción RF-06 también al acceder directamente a la URL.
+  // Aplicar la restricción RF-06.
   if (modoEdicion && !puedeEditar) {
     return (
       <Card className="space-y-4 p-6">
@@ -89,7 +159,7 @@ export const GroupForm = () => {
 
         <Button
           type="button"
-          onClick={() => navigate(`/jefe/grupos/${id}`)}
+          onClick={() => navigate(`/jefe/grupos/${idGrupo}`)}
         >
           Volver a los detalles
         </Button>
@@ -97,17 +167,14 @@ export const GroupForm = () => {
     );
   }
 
+  // En el siguiente paso conectaremos esta función con el backend.
   const handleSubmit = (e) => {
     e.preventDefault();
-
-    // En el siguiente paso conectaremos el formulario
-    // con las funciones para crear y actualizar grupos.
   };
 
   return (
     <Card className="space-y-8 p-5 sm:p-8">
       <form onSubmit={handleSubmit} className="space-y-8">
-
         {/* Encabezado */}
         <header className="border-b border-gray-100 pb-6">
           <div className="flex items-start gap-4">
