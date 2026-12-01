@@ -38,7 +38,7 @@ const assertValidId = (id, label) => {
 const reportReviewers = usuarios
   .filter((u) => u.rol === 'jefe' || u.rol === 'nutricionista')
   .map((u) => ({
-    id: String(u.id_usuario),
+    id: Number(u.id_usuario),
     name: `${u.nombre} ${u.apellidos || ''}`.trim(),
   }));
 
