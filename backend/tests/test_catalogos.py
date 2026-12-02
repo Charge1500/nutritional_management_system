@@ -99,3 +99,24 @@ def test_update_group_with_foods_is_rejected(client, jefe):
     # El grupo no cambió
     same = client.get(f"/api/v1/grupos/{with_foods['id_grupo_nutricional']}", headers=jefe).json()
     assert same["nombre_grupo"] == with_foods["nombre_grupo"]
+
+def test_delete_group_without_foods(client, jefe, limpiar_grupos_de_prueba):
+    group = _create(client, jefe, "TEST borrar")
+    url = f"/api/v1/grupos/{group['id_grupo_nutricional']}"
+    assert client.delete(url, headers=jefe).status_code == 204
+    assert client.get(url, headers=jefe).status_code == 404
+
+
+def test_delete_group_with_foods_is_rejected(client, jefe):
+    groups = client.get("/api/v1/grupos", headers=jefe).json()
+    with_foods = next(g for g in groups if g["cantidad_alimentos"] > 0)
+    r = client.delete(f"/api/v1/grupos/{with_foods['id_grupo_nutricional']}", headers=jefe)
+    assert r.status_code == 409 and r.json()["codigo"] == "GRUPO_CON_ALIMENTOS"
+
+
+def test_delete_missing_group(client, jefe):
+    assert client.delete("/api/v1/grupos/99999", headers=jefe).status_code == 404
+
+
+def test_delete_group_only_boss(client, paciente):
+    assert client.delete("/api/v1/grupos/1", headers=paciente).status_code == 403
