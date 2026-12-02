@@ -83,3 +83,35 @@ def update_group(db: Connection, group_id: int, name: str, description: str | No
         db.rollback()
         raise
     return dict(row)
+
+def delete_group(db: Connection, group_id: int) -> bool:
+    try:
+        found = db.execute(
+            text("SELECT 1 FROM grupo_nutricional WHERE id_grupo_nutricional = :group_id FOR UPDATE"),
+            {"group_id": group_id},
+        ).first()
+        if found is None:
+            db.rollback()
+            return False
+
+        has_foods = db.execute(
+            text("SELECT EXISTS (SELECT 1 FROM alimento WHERE id_grupo_nutricional = :group_id)"),
+            {"group_id": group_id},
+        ).scalar()
+        if has_foods:
+            raise AppError(
+                409, "GRUPO_CON_ALIMENTOS",
+                "No se puede eliminar un grupo que ya tiene alimentos asociados.",
+            )
+
+        db.execute(text("DELETE FROM grupo_nutricional WHERE id_grupo_nutricional = :group_id"), {"group_id": group_id})
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        if getattr(error.orig, "sqlstate", None) == "23503":
+            raise AppError(409, "GRUPO_EN_USO", "El grupo lo usan dietas o menús y no se puede eliminar.")
+        raise
+    except Exception:
+        db.rollback()
+        raise
+    return True
