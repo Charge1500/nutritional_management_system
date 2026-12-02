@@ -10,7 +10,6 @@ import {
 
 import{
   obtenerGruposNutricionales,
-   obtenerGruposDeAlimento,
 } from "../../services/nutritionalGroupService"
 
 import { Input } from "../../components/Input";
@@ -49,7 +48,7 @@ export const FoodForm = () => {
       return [];
     }
 
-    return obtenerGruposDeAlimento(Number(idAlimento)).map(
+    return obtenerGruposDeAliment(Number(idAlimento)).map(
       (grupo) => grupo.id_grupo_nutricional
     );
   });

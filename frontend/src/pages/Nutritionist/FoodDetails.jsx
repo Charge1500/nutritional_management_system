@@ -6,7 +6,6 @@ import {
   obtenerIngredientesDeAlimento,
 } from "../../services/foodService";
 
-import{obtenerGruposDeAlimento} from "../../services/nutritionalGroupService"
 import { obtenerUsuarioPorId } from "../../services/userService";
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
@@ -86,7 +85,7 @@ export const FoodDetails = () => {
   }
 
   // Obtenemos los datos relacionados con el alimento.
-  const grupos = obtenerGruposDeAlimento(food.id_alimento);
+  const grupos = food.grupo;
 
   const ingredientes =
     food.tipo_alimento === "compuesto"

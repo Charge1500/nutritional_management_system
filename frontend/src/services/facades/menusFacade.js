@@ -7,9 +7,7 @@ import {
   obtenerDietaPorId,
   obtenerGruposDeDieta,
 } from "../dietService";
-import {
-  obtenerGruposDeAlimento,
-} from "../nutritionalGroupService";
+
 
 export const obtenerDetallesMenu = (idMenu) => {
   // 1. Obtener el menú.
@@ -35,7 +33,7 @@ export const obtenerDetallesMenu = (idMenu) => {
   const alimentos = obtenerAlimentosDeMenu(menu.id_menu).map(
     (alimento) => ({
       ...alimento,
-      grupos: obtenerGruposDeAlimento(alimento.id_alimento),
+      grupos: (alimento.id_alimento),//arreglar
     })
   );
   
