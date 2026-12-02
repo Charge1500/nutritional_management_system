@@ -1,9 +1,9 @@
 
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 
 import {
-  obtenerGruposNutricionales
+  obtenerGruposNutricionales,
 } from "../../../services/nutritionalGroupService";
 
 import { GroupCard } from "../../../components/Head/GroupCard";
@@ -12,9 +12,11 @@ import { Card } from "../../../components/Card";
 
 export const NutritionGroups = () => {
   const navigate = useNavigate();
+  const location = useLocation();
 
   // Aquí guardaremos los grupos que devuelve el backend.
   const [grupos, setGrupos] = useState([]);
+  console.log(grupos.length)
 
   // Indica si estamos esperando la respuesta.
   const [cargando, setCargando] = useState(true);
@@ -29,6 +31,7 @@ export const NutritionGroups = () => {
         setError(null);
 
         const datos = await obtenerGruposNutricionales();
+        console.log("Grupos recibidos del backend:", datos);
 
         setGrupos(datos);
       } catch (error) {
@@ -36,7 +39,7 @@ export const NutritionGroups = () => {
 
         setError(
           error.response?.data?.mensaje ||
-          "No se pudieron cargar los grupos nutricionales."
+            "No se pudieron cargar los grupos nutricionales."
         );
       } finally {
         setCargando(false);
@@ -44,11 +47,12 @@ export const NutritionGroups = () => {
     };
 
     cargarGrupos();
-  }, []);
+  }, [location.key]);
 
+  // Sumar la cantidad de alimentos de todos los grupos.
   const totalAlimentos = grupos.reduce(
     (total, grupo) =>
-      total + (grupo.cantidad_alimentos ),
+      total + Number(grupo.cantidad_alimentos ?? 0),
     0
   );
 
@@ -114,10 +118,18 @@ export const NutritionGroups = () => {
             </p>
           </Card>
         ) : error ? (
-          <Card className="p-8 text-center">
+          <Card className="space-y-4 p-8 text-center">
             <p className="font-semibold text-content">
               {error}
             </p>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => navigate("/jefe/grupos", { replace: true })}
+            >
+              Volver a cargar
+            </Button>
           </Card>
         ) : grupos.length > 0 ? (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
