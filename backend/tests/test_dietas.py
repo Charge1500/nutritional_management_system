@@ -15,6 +15,7 @@ def elena(client):
 def clean_test_diets():
     yield
     with engine.connect() as c:  # ON DELETE CASCADE borra sus grupos, restricciones y nutricionistas
+        c.execute(text("DELETE FROM menu WHERE nombre_menu LIKE 'TEST %'"))
         c.execute(text("DELETE FROM dieta WHERE nombre_dieta LIKE 'TEST %'"))
         c.commit()
 
@@ -227,3 +228,76 @@ def test_nutritionist_attends_diet_function():
         assert dieta_service.nutritionist_attends_diet(db, 3, 1) is True    # Elena atiende la 1
         assert dieta_service.nutritionist_attends_diet(db, 3, 3) is False   # pero no la 3
         assert dieta_service.nutritionist_attends_diet(db, 2, 3) is True    # el jefe atiende todas
+
+# ------------------------------------------- menús, edición parcial y borrado
+def _add_menu(diet_id: int) -> None:
+    with engine.connect() as c:
+        c.execute(
+            text(
+                "INSERT INTO menu (nombre_menu, id_dieta, id_creador, estado, origen, cantidad_total_alimentos) "
+                "VALUES ('TEST menu', :d, 3, 'borrador', 'automatico', 8)"
+            ),
+            {"d": diet_id},
+        )
+        c.commit()
+
+
+def test_update_diet_with_menus_rejects_structure_change(client, jefe, clean_test_diets):
+    group_a, group_b = _ids("grupo_nutricional", "id_grupo_nutricional", 2)
+    diet = _create(client, jefe, "TEST con menus", ids_grupos=[group_a])
+    _add_menu(diet["id_dieta"])
+    r = client.put(
+        f"/api/v1/dietas/{diet['id_dieta']}", json=_body("TEST con menus", ids_grupos=[group_b]), headers=jefe
+    )
+    assert r.status_code == 409 and r.json()["codigo"] == "DIETA_CON_MENUS"
+    after = client.get(f"/api/v1/dietas/{diet['id_dieta']}", headers=jefe).json()
+    assert [g["id_grupo_nutricional"] for g in after["grupos"]] == [group_a]
+
+
+def test_update_diet_with_menus_allows_name_program_and_state(client, jefe, clean_test_diets):
+    group_a = _ids("grupo_nutricional", "id_grupo_nutricional", 1)[0]
+    diet = _create(client, jefe, "TEST parcial", ids_grupos=[group_a])
+    _add_menu(diet["id_dieta"])
+    body = _body("TEST parcial editada", programa="Nuevo", estado="borrador", ids_grupos=[group_a])
+    r = client.put(f"/api/v1/dietas/{diet['id_dieta']}", json=body, headers=jefe)
+    assert r.status_code == 200
+    assert r.json()["nombre_dieta"] == "TEST parcial editada" and r.json()["estado"] == "borrador"
+    assert [g["id_grupo_nutricional"] for g in r.json()["grupos"]] == [group_a]
+
+
+def test_delete_diet_without_links(client, jefe, clean_test_diets):
+    diet = _create(client, jefe, "TEST borrar")
+    url = f"/api/v1/dietas/{diet['id_dieta']}"
+    assert client.delete(url, headers=jefe).status_code == 204
+    assert client.get(url, headers=jefe).status_code == 404
+
+
+def test_delete_diet_with_menus_is_rejected(client, jefe, clean_test_diets):
+    diet = _create(client, jefe, "TEST borrar con menus")
+    _add_menu(diet["id_dieta"])
+    r = client.delete(f"/api/v1/dietas/{diet['id_dieta']}", headers=jefe)
+    assert r.status_code == 409 and r.json()["codigo"] == "DIETA_CON_MENUS"
+
+
+def test_delete_diet_with_nutritionists_is_rejected(client, jefe, clean_test_diets):
+    diet = _create(client, jefe, "TEST borrar atendida")
+    client.put(f"/api/v1/dietas/{diet['id_dieta']}/nutricionistas", json={"ids_nutricionista": [3]}, headers=jefe)
+    r = client.delete(f"/api/v1/dietas/{diet['id_dieta']}", headers=jefe)
+    assert r.status_code == 409 and r.json()["codigo"] == "DIETA_EN_USO"
+
+
+def test_delete_diet_with_enrolled_patient_is_rejected(client, jefe, clean_test_diets):
+    diet = _create(client, jefe, "TEST borrar inscrita")
+    with engine.connect() as c:
+        c.execute(text("INSERT INTO inscripcion_dieta (id_paciente, id_dieta) VALUES (6, :d)"), {"d": diet["id_dieta"]})
+        c.commit()
+    r = client.delete(f"/api/v1/dietas/{diet['id_dieta']}", headers=jefe)
+    assert r.status_code == 409 and r.json()["codigo"] == "DIETA_EN_USO"
+
+
+def test_delete_missing_diet(client, jefe):
+    assert client.delete("/api/v1/dietas/99999", headers=jefe).status_code == 404
+
+
+def test_delete_diet_only_boss(client, elena):
+    assert client.delete("/api/v1/dietas/1", headers=elena).status_code == 403
