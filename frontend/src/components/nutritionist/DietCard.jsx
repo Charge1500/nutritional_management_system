@@ -6,13 +6,10 @@ import { useNavigate } from "react-router-dom";
 export const DietCard = ({ diet }) => {
   const navigate = useNavigate();
 
-  // Abre los detalles de la dieta seleccionada.
   const verDetalles = () => {
     navigate(`/nutricionista/dietas/${diet.id_dieta}`);
   };
 
-  // Convierte la fecha ISO que devuelve el backend
-  // en una fecha más cómoda para mostrar.
   const fechaCreacion = diet.fecha_creacion
     ? new Date(diet.fecha_creacion).toLocaleDateString("es", {
         day: "2-digit",
@@ -21,11 +18,24 @@ export const DietCard = ({ diet }) => {
       })
     : "No disponible";
 
+  const esBorrador = diet.estado === "borrador";
+
   return (
-    <Card className="flex flex-col space-y-4">
+    <Card className="relative flex flex-col space-y-4">
+
+      {/* Etiqueta del estado en la esquina superior derecha. */}
+      <span
+        className={`absolute right-4 top-4 rounded-full px-3 py-1 text-xs font-semibold ${
+          esBorrador
+            ? "bg-red-100 text-red-700"
+            : "bg-green-100 text-green-700"
+        }`}
+      >
+        {esBorrador ? "Borrador" : "Guardado"}
+      </span>
 
       {/* Nombre de la dieta. */}
-      <h3 className="text-lg font-semibold text-content">
+      <h3 className="pr-24 text-lg font-semibold text-content">
         {diet.nombre_dieta}
       </h3>
 
@@ -39,15 +49,7 @@ export const DietCard = ({ diet }) => {
         Programa: {diet.programa || "No especificado"}
       </p>
 
-      {/* Estado de la dieta. */}
-      <p className="text-sm text-content">
-        Estado:{" "}
-        <span className="font-medium text-health-500">
-          {diet.estado}
-        </span>
-      </p>
-
-      {/* Fecha de creación formateada. */}
+      {/* Fecha de creación. */}
       <p className="text-sm text-content-muted">
         Fecha de creación: {fechaCreacion}
       </p>

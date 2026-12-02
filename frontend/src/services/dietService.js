@@ -1,11 +1,3 @@
-import {
-  gruposNutricionales,
-  coberturaDietaGrupo,
-  alimentos,
-  restriccionesDietaAlimento,
-  menus
-} from "../data/mockData";
-
 
 import {api} from "./api";
 
@@ -45,30 +37,16 @@ export const obtenerDietaPorId = async (idDieta) => {
 };
 
 
+// Crear una dieta nueva.
+export const crearDieta = async (datosDieta) => {
+  const respuesta = await api.post("/dietas", datosDieta);
 
-
-export const obtenerRestriccionesDeDieta = (idDieta) => {
-  return restriccionesDietaAlimento
-    .filter(
-      (restriccion) =>
-        restriccion.id_dieta === Number(idDieta)
-    )
-    .map((restriccion) => {
-      const alimento = alimentos.find(
-        (alimento) =>
-          alimento.id_alimento === restriccion.id_alimento
-      );
-
-      return {
-        ...restriccion,
-        alimento,
-      };
-    })
-    .filter((restriccion) => restriccion.alimento);
+  return respuesta.data;
 };
 
-export const obtenerMenusDeDieta = (idDieta) => {
-  return menus.filter(
-    (menu) => menu.id_dieta === Number(idDieta)
-  );
+// Editar una dieta existente.
+export const actualizarDieta = async (id, datosDieta) => {
+  const respuesta = await api.put(`/dietas/${id}`, datosDieta);
+
+  return respuesta.data;
 };
