@@ -1,65 +1,81 @@
-import { obtenerUsuarioPorId } from "../../services/userService";
+
+import { useEffect, useState } from "react";
+
 import { obtenerDietasAutorizadas } from "../../services/dietService";
+
 import { DietCard } from "../../components/nutritionist/DietCard";
 import { Card } from "../../components/Card";
 import { useAuth } from "../../hooks/useAuth";
 
 export const NutritionistHome = () => {
-   const { user } = useAuth();
+  const { user } = useAuth();
 
-  // Obtenemos el usuario simulado que está utilizando la aplicación.
-  const usuarioActual = obtenerUsuarioPorId(user.id_usuario);
+  // Estado donde guardamos las dietas que devuelve el backend.
+  const [dietasAutorizadas, setDietasAutorizadas] = useState([]);
 
-  // Obtenemos las dietas autorizadas del usuario.
-  // Si no encontramos al usuario, utilizamos un array vacío.
-  const dietasAutorizadas = usuarioActual
-    ? obtenerDietasAutorizadas(usuarioActual.id_usuario)
-    : [];
+  // Indica si estamos esperando la respuesta de la API.
+  const [cargando, setCargando] = useState(true);
 
-  // Si no existe el usuario, mostramos un mensaje y detenemos el renderizado.
-  if (!usuarioActual) {
-    return (
-      <div className="rounded-xl border border-gray-200 bg-surface p-6">
-        <h1 className="text-lg font-semibold text-content">
-          No se encontró el usuario
-        </h1>
+  // Guarda el mensaje de error si falla la petición.
+  const [error, setError] = useState("");
 
-        <p className="mt-2 text-sm text-content-muted">
-          No ha sido posible cargar la información del nutricionista.
-        </p>
-      </div>
-    );
-  }
+  // Permite volver a ejecutar la petición cuando sea necesario.
+  const [recargar, setRecargar] = useState(0);
+
+  useEffect(() => {
+    const cargarDietas = async () => {
+      try {
+        setCargando(true);
+        setError("");
+
+        const dietas = await obtenerDietasAutorizadas();
+
+        setDietasAutorizadas(dietas);
+      } catch (error) {
+        console.error("Error al cargar las dietas autorizadas:", error);
+
+        setError(
+          error.response?.data?.detail ||
+          "No fue posible cargar las dietas autorizadas."
+        );
+      } finally {
+        setCargando(false);
+      }
+    };
+
+    cargarDietas();
+  }, [recargar]);
+
+  // Vuelve a solicitar las dietas al backend.
+  const volverACargar = () => {
+    setRecargar((valor) => valor + 1);
+  };
 
   return (
-    // Contenedor principal de la página.
-    // Separamos las secciones para mejorar la organización visual.
     <section className="mx-auto max-w-7xl space-y-8">
 
-      {/* Cabecera de bienvenida al nutricionista. */}
+      {/* Cabecera de bienvenida. */}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          {/* Texto secundario que identifica la sección actual. */}
           <p className="mb-2 text-sm font-medium text-health-500">
             PANEL DE NUTRICIONISTA
           </p>
 
-          {/* Saludo personalizado con el nombre del usuario. */}
           <h1 className="text-2xl font-bold tracking-tight text-content sm:text-3xl">
-            ¡Bienvenida, {usuarioActual.nombre}!
+            ¡Bienvenida, {user?.nombre || "nutricionista"}!
           </h1>
 
-          {/* Mostramos la especialidad del nutricionista. */}
-          <p className="mt-2 text-sm text-content-muted sm:text-base">
-            Especialidad: {usuarioActual.especialidad}
-          </p>
+          {user?.especialidad && (
+            <p className="mt-2 text-sm text-content-muted sm:text-base">
+              Especialidad: {user.especialidad}
+            </p>
+          )}
         </div>
       </header>
 
       {/* Resumen de las dietas autorizadas. */}
       <section aria-label="Resumen de dietas">
         <Card className="flex items-center gap-4">
-          {/* Elemento visual que identifica la información resumida. */}
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-health-500/10">
             <span
               className="text-2xl text-health-500"
@@ -70,9 +86,8 @@ export const NutritionistHome = () => {
           </div>
 
           <div>
-            {/* Total calculado a partir de las dietas obtenidas. */}
             <p className="text-2xl font-bold text-content">
-              {dietasAutorizadas.length}
+              {cargando ? "..." : dietasAutorizadas.length}
             </p>
 
             <p className="text-sm text-content-muted">
@@ -82,10 +97,8 @@ export const NutritionistHome = () => {
         </Card>
       </section>
 
-      {/* Sección principal con las tarjetas de las dietas. */}
+      {/* Listado de dietas autorizadas. */}
       <section className="space-y-5">
-
-        {/* Título y descripción de la sección. */}
         <header>
           <h2 className="text-xl font-bold text-content sm:text-2xl">
             Mis dietas autorizadas
@@ -96,10 +109,36 @@ export const NutritionistHome = () => {
           </p>
         </header>
 
-        {/* Comprobamos si hay dietas para mostrar. */}
-        {dietasAutorizadas.length === 0 ? (
+        {/* Estado de carga. */}
+        {cargando ? (
+          <Card className="py-10 text-center">
+            <p className="text-sm text-content-muted">
+              Cargando dietas autorizadas...
+            </p>
+          </Card>
 
-          // Estado vacío: mensaje informativo cuando no hay dietas.
+        ) : error ? (
+          // Estado de error.
+          <Card className="space-y-4 py-10 text-center">
+            <h3 className="font-semibold text-content">
+              No se pudieron cargar las dietas
+            </h3>
+
+            <p className="text-sm text-content-muted">
+              {error}
+            </p>
+
+            <button
+              type="button"
+              onClick={volverACargar}
+              className="mx-auto rounded-lg bg-health-500 px-4 py-2 text-sm font-medium text-white"
+            >
+              Intentar nuevamente
+            </button>
+          </Card>
+
+        ) : dietasAutorizadas.length === 0 ? (
+          // Estado vacío.
           <Card className="py-10 text-center">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-health-500/10">
               <span
@@ -121,8 +160,7 @@ export const NutritionistHome = () => {
           </Card>
 
         ) : (
-
-          // Si existen dietas, generamos una tarjeta por cada una.
+          // Mostramos una tarjeta por cada dieta recibida.
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
             {dietasAutorizadas.map((dieta) => (
               <DietCard

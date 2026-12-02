@@ -1,46 +1,58 @@
-import { Card } from "../Card";
 
+import { Card } from "../Card";
 import { Button } from "../Button";
 import { useNavigate } from "react-router-dom";
 
-// Componente que representa una tarjeta con la información de una dieta.
-// Recibe los datos de la dieta mediante la prop "diet".
 export const DietCard = ({ diet }) => {
-
-   // Permite navegar a otra ruta de la aplicación.
   const navigate = useNavigate();
 
-  // Abre la página de detalles de la dieta seleccionada.
+  // Abre los detalles de la dieta seleccionada.
   const verDetalles = () => {
     navigate(`/nutricionista/dietas/${diet.id_dieta}`);
   };
-  return (
-    // Reutilizamos Card para mantener el diseño común de las tarjetas.
-    <Card className="space-y-4">
 
-      {/* Mostramos el nombre de la dieta como título principal. */}
+  // Convierte la fecha ISO que devuelve el backend
+  // en una fecha más cómoda para mostrar.
+  const fechaCreacion = diet.fecha_creacion
+    ? new Date(diet.fecha_creacion).toLocaleDateString("es", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      })
+    : "No disponible";
+
+  return (
+    <Card className="flex flex-col space-y-4">
+
+      {/* Nombre de la dieta. */}
       <h3 className="text-lg font-semibold text-content">
         {diet.nombre_dieta}
       </h3>
 
-      {/* Mostramos el identificador de la dieta. */}
+      {/* Identificador de la dieta. */}
       <p className="text-sm text-content-muted">
         ID: {diet.id_dieta}
       </p>
 
-      {/* Mostramos el programa al que pertenece la dieta. */}
+      {/* Programa al que pertenece la dieta. */}
       <p className="text-sm text-content">
-        Programa: {diet.programa}
+        Programa: {diet.programa || "No especificado"}
       </p>
 
-    
+      {/* Estado de la dieta. */}
+      <p className="text-sm text-content">
+        Estado:{" "}
+        <span className="font-medium text-health-500">
+          {diet.estado}
+        </span>
+      </p>
 
-      {/* Mostramos la fecha en que se creó la dieta. */}
+      {/* Fecha de creación formateada. */}
       <p className="text-sm text-content-muted">
-        Fecha de creación: {diet.fecha_creacion}
+        Fecha de creación: {fechaCreacion}
       </p>
 
-     {/* El botón queda al final de la tarjeta. */}
+      {/* Botón para consultar el detalle. */}
       <div className="mt-auto pt-2">
         <Button
           variant="health"

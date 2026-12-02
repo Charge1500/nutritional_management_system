@@ -59,6 +59,7 @@ export function AppRoutes() {
 
         {/*Rutas exclusivas para Nutricionistas y Jefe de Nutrición*/}
         <Route element={<ProtectedRoute allowedRoles={[ROLES.NUTRICIONISTA, ROLES.JEFE]} />}>
+        <Route path="/nutricionista/grupos/:id"element={<GroupDetails />}/>
           <Route path="/nutricionista" element={<NutritionistHome/>} />
           <Route path="/nutricionista/alimentos" element={<NutritionistFood />} />
           <Route path="/nutricionista/alimentos/nuevo" element={<FoodForm/>} />
@@ -73,16 +74,15 @@ export function AppRoutes() {
         </Route>
 
         {/*Rutas exclusivas para Jefe de Nutrición*/}
-        <Route element={<ProtectedRoute allowedRoles={[ROLES.JEFE]} />}>
-          <Route path="/jefe" element={<NutritionistBossHome/>} />
-          <Route path="/jefe/dietas" element={<Diets/>} />
-          <Route path="/jefe/dietas/nueva" element={<DietForm/>} />
-          <Route path="/jefe/grupos" element={<NutritionGroups/>} />
-          <Route path="/jefe/grupos/:id" element={<GroupDetails/>} />
-          <Route path="/jefe/grupos/nuevo" element={<GroupForm/>} />
-        
-          
-        </Route>
+       <Route element={<ProtectedRoute allowedRoles={[ROLES.JEFE]} />}>
+        <Route path="/jefe" element={<NutritionistBossHome />} />
+
+        <Route path="/jefe/dietas" element={<Diets />} />
+        <Route path="/jefe/dietas/nueva" element={<DietForm />} />
+
+        <Route path="/jefe/grupos" element={<NutritionGroups />} />
+        <Route path="/jefe/grupos/nuevo" element={<GroupForm />} />
+      </Route>
 
         {/*Rutas exclusivas para Admin*/}
         <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>

@@ -1,62 +1,150 @@
 
+import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 
 import { ROLES } from "../../data/roles";
-import { obtenerUsuarioPorId } from "../../services/userService";
 
 import {
   obtenerDietaPorId,
   obtenerDietasAutorizadas,
-  obtenerGruposDeDieta,
-  obtenerRestriccionesDeDieta,
-  obtenerMenusDeDieta,
 } from "../../services/dietService";
 
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { useAuth } from "../../hooks/useAuth";
 
-// Página reutilizable para nutricionistas y jefes de nutrición.
 export const DietDetails = () => {
   const { user } = useAuth();
   const { id } = useParams();
   const navigate = useNavigate();
 
-  // Obtenemos el usuario actual y la dieta solicitada.
-  const usuarioActual = obtenerUsuarioPorId(user.id_usuario);
-  const dieta = obtenerDietaPorId(id);
+  // Datos de la dieta.
+  const [dieta, setDieta] = useState(null);
 
-  // Comprobamos si el usuario es jefe de nutrición.
-  const esJefe = usuarioActual?.rol === ROLES.JEFE;
+  // Dietas autorizadas para el nutricionista.
+  const [dietasAutorizadas, setDietasAutorizadas] = useState([]);
 
-  // Obtenemos las dietas autorizadas del nutricionista.
-  const dietasAutorizadas = usuarioActual
-    ? obtenerDietasAutorizadas(usuarioActual.id_usuario)
-    : [];
+  // Estados de carga y error.
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
 
-  // Menús asociados a la dieta.
-  const menusAsociados = dieta
-    ? obtenerMenusDeDieta(dieta.id_dieta)
-    : [];
+  const esJefe = user?.rol === ROLES.JEFE;
+  const esNutricionista = user?.rol === ROLES.NUTRICIONISTA;
 
-  // El jefe solo puede modificar la dieta si no tiene menús asociados.
-  const puedeEditar = esJefe && menusAsociados.length === 0;
+  useEffect(() => {
+    let componenteActivo = true;
 
-  // Comprobamos los permisos de consulta.
+    const cargarDatos = async () => {
+      try {
+        const dietaObtenida = await obtenerDietaPorId(id);
+
+        let autorizadas = [];
+
+        // Solo necesitamos consultar las dietas autorizadas
+        // cuando el usuario que entra es nutricionista.
+        if (esNutricionista) {
+          autorizadas = await obtenerDietasAutorizadas();
+        }
+
+        // Actualizamos los estados cuando termina la petición.
+        // La comprobación evita actualizar si ya salimos de la página.
+        if (componenteActivo) {
+          setDieta(dietaObtenida);
+          setDietasAutorizadas(autorizadas);
+          setError("");
+        }
+      } catch (error) {
+        console.error("Error al cargar los detalles de la dieta:", error);
+
+        if (componenteActivo) {
+          setError(
+            error.response?.data?.detail ||
+              "No fue posible cargar los detalles de la dieta."
+          );
+        }
+      } finally {
+        if (componenteActivo) {
+          setCargando(false);
+        }
+      }
+    };
+
+    cargarDatos();
+
+    // Evita actualizar el componente si se desmonta.
+    return () => {
+      componenteActivo = false;
+    };
+  }, [id, esNutricionista]);
+
+  // Comprobamos si la dieta está autorizada para el nutricionista.
+  const dietaAutorizada = dietasAutorizadas.some(
+    (d) => d.id_dieta === Number(id)
+  );
+
+  // Permisos de consulta.
   const puedeVerDieta =
     Boolean(dieta) &&
     (
       esJefe ||
       (
-        usuarioActual?.rol === ROLES.NUTRICIONISTA &&
-        dieta.estado_dieta === "guardado" &&
-        dietasAutorizadas.some(
-          (d) => d.id_dieta === dieta.id_dieta
-        )
+        esNutricionista &&
+        dieta.estado === "guardado" &&
+        dietaAutorizada
       )
     );
 
-  // Si no tiene permisos, mostramos un mensaje.
+  // Los grupos y restricciones vienen en el detalle de la dieta.
+  const grupos = dieta?.grupos ?? [];
+  const restricciones = dieta?.restricciones ?? [];
+
+  // Formateamos la fecha de creación.
+  const fechaCreacion = dieta?.fecha_creacion
+    ? new Date(dieta.fecha_creacion).toLocaleDateString("es", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      })
+    : "No disponible";
+
+  // Estado de carga.
+  if (cargando) {
+    return (
+      <section className="mx-auto max-w-3xl">
+        <Card className="py-10 text-center">
+          <p className="text-sm text-content-muted">
+            Cargando detalles de la dieta...
+          </p>
+        </Card>
+      </section>
+    );
+  }
+
+  // Estado de error.
+  if (error) {
+    return (
+      <section className="mx-auto max-w-3xl">
+        <Card className="space-y-4 py-10 text-center">
+          <h1 className="text-xl font-bold text-content">
+            Error al cargar la dieta
+          </h1>
+
+          <p className="text-sm text-content-muted">
+            {error}
+          </p>
+
+          <Button
+            variant="outline"
+            onClick={() => navigate(-1)}
+          >
+            Volver
+          </Button>
+        </Card>
+      </section>
+    );
+  }
+
+  // Dieta inexistente o usuario sin permisos.
   if (!puedeVerDieta) {
     return (
       <section className="mx-auto max-w-3xl">
@@ -93,16 +181,10 @@ export const DietDetails = () => {
     );
   }
 
-  // Datos relacionados con la dieta.
-  const grupos = obtenerGruposDeDieta(dieta.id_dieta);
-  const restricciones = obtenerRestriccionesDeDieta(
-    dieta.id_dieta
-  );
-
   return (
     <section className="mx-auto max-w-7xl space-y-8">
 
-      {/* Navegación y acción principal */}
+      {/* Navegación y acción principal. */}
       <div className="flex items-center justify-between gap-4">
         <Button
           variant="ghost"
@@ -116,22 +198,17 @@ export const DietDetails = () => {
         {esJefe && (
           <Button
             variant="health"
-            disabled={!puedeEditar}
             onClick={() =>
               navigate(`/jefe/dietas/nueva?id=${dieta.id_dieta}`)
             }
-            title={
-              puedeEditar
-                ? "Editar dieta"
-                : "No se puede editar porque tiene menús asociados"
-            }
+            className="gap-2"
           >
             Editar dieta
           </Button>
         )}
       </div>
 
-      {/* Encabezado */}
+      {/* Encabezado. */}
       <header className="space-y-3">
         <p className="text-sm font-medium text-health-500">
           DETALLES DE LA DIETA
@@ -144,12 +221,12 @@ export const DietDetails = () => {
 
           <span
             className={`rounded-full px-3 py-1 text-xs font-medium ${
-              dieta.estado_dieta === "guardado"
+              dieta.estado === "guardado"
                 ? "bg-green-100 text-green-700"
                 : "bg-slate-100 text-slate-700"
             }`}
           >
-            {dieta.estado_dieta === "guardado"
+            {dieta.estado === "guardado"
               ? "Guardado"
               : "Borrador"}
           </span>
@@ -160,12 +237,13 @@ export const DietDetails = () => {
         </p>
       </header>
 
-      {/* Información general */}
+      {/* Información general. */}
       <Card className="space-y-5">
         <div>
           <h2 className="text-lg font-semibold text-content">
             Información general
           </h2>
+
           <p className="mt-1 text-sm text-content-muted">
             Datos principales de la dieta.
           </p>
@@ -176,6 +254,7 @@ export const DietDetails = () => {
             <p className="text-sm text-content-muted">
               Identificador
             </p>
+
             <p className="mt-1 font-medium text-content">
               {dieta.id_dieta}
             </p>
@@ -185,8 +264,9 @@ export const DietDetails = () => {
             <p className="text-sm text-content-muted">
               Programa de atención
             </p>
+
             <p className="mt-1 font-medium text-content">
-              {dieta.programa}
+              {dieta.programa || "No especificado"}
             </p>
           </div>
 
@@ -194,31 +274,22 @@ export const DietDetails = () => {
             <p className="text-sm text-content-muted">
               Fecha de creación
             </p>
+
             <p className="mt-1 font-medium text-content">
-              {dieta.fecha_creacion}
+              {fechaCreacion}
             </p>
           </div>
 
-          <div>
-            <p className="text-sm text-content-muted">
-              Rango calórico
-            </p>
-            <p className="mt-1 font-medium text-content">
-              {dieta.calorias_minimas != null &&
-              dieta.calorias_maximas != null
-                ? `${dieta.calorias_minimas}–${dieta.calorias_maximas} kcal`
-                : "No especificado"}
-            </p>
-          </div>
         </div>
       </Card>
 
-      {/* Grupos nutricionales */}
+      {/* Grupos nutricionales. */}
       <Card className="space-y-4">
         <div>
           <h2 className="text-lg font-semibold text-content">
             Grupos nutricionales
           </h2>
+
           <p className="mt-1 text-sm text-content-muted">
             Grupos que debe cubrir esta dieta.
           </p>
@@ -233,90 +304,42 @@ export const DietDetails = () => {
             {grupos.map((grupo) => (
               <div
                 key={grupo.id_grupo_nutricional}
-                className="rounded-lg border border-gray-200 p-4 space-y-3"
+                className="space-y-3 rounded-lg border border-gray-200 p-4"
               >
                 <div>
                   <h3 className="font-medium text-content">
                     {grupo.nombre_grupo}
                   </h3>
 
-                  <p className="mt-1 text-sm text-content-muted">
-                    {grupo.descripcion}
-                  </p>
+
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate(
-                      `/jefe/grupos/${grupo.id_grupo_nutricional}`
-                    )
-                  }
-                  className="text-xs font-medium text-health-600 hover:text-health-700 hover:underline"
-                >
-                  Ver detalles →
-                </button>
+                
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(
+                        `/nutricionista/grupos/${grupo.id_grupo_nutricional}`
+                      )
+                    }
+                    className="text-xs font-medium text-health-600 hover:text-health-700 hover:underline"
+                  >
+                    Ver detalles →
+                  </button>
+                
               </div>
             ))}
           </div>
         )}
       </Card>
 
-    
-{/* Menús asociados */}
-<Card className="space-y-4">
-  <div>
-    <h2 className="text-lg font-semibold text-content">
-      Menús asociados
-    </h2>
-    <p className="mt-1 text-sm text-content-muted">
-      Menús diseñados a partir de esta dieta.
-    </p>
-  </div>
-
-  {menusAsociados.length === 0 ? (
-    <p className="text-sm text-content-muted">
-      Esta dieta todavía no tiene menús asociados.
-    </p>
-  ) : (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {menusAsociados.map((menu) => (
-        <div
-          key={menu.id_menu}
-          className="rounded-lg border border-gray-200 p-4 space-y-3"
-        >
-          <div>
-            <h3 className="font-medium text-content">
-              {menu.nombre_menu}
-            </h3>
-
-            <p className="mt-1 text-sm text-content-muted">
-              Estado: {menu.estado_menu}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              navigate(`/nutricionista/menus/${menu.id_menu}`)
-            }
-            className="text-xs font-medium text-health-600 hover:text-health-700 hover:underline"
-          >
-            Ver detalles →
-          </button>
-        </div>
-      ))}
-    </div>
-  )}
-</Card>
-
-
-      {/* Restricciones alimentarias */}
+      {/* Restricciones alimentarias. */}
       <Card className="space-y-4">
         <div>
           <h2 className="text-lg font-semibold text-content">
             Restricciones alimentarias
           </h2>
+
           <p className="mt-1 text-sm text-content-muted">
             Cantidades mínimas y máximas definidas para los alimentos.
           </p>
@@ -334,12 +357,15 @@ export const DietDetails = () => {
                   <th className="px-4 py-3 font-medium">
                     Alimento
                   </th>
+
                   <th className="px-4 py-3 font-medium">
                     Cantidad mínima
                   </th>
+
                   <th className="px-4 py-3 font-medium">
                     Cantidad máxima
                   </th>
+
                   <th className="px-4 py-3 font-medium">
                     Acciones
                   </th>
@@ -349,7 +375,7 @@ export const DietDetails = () => {
               <tbody>
                 {restricciones.map((restriccion) => (
                   <tr
-                    key={`${restriccion.id_dieta}-${restriccion.id_alimento}`}
+                    key={`${dieta.id_dieta}-${restriccion.alimento?.id_alimento}`}
                     className="border-b border-gray-100 last:border-0"
                   >
                     <td className="px-4 py-3 font-medium text-content">
@@ -357,12 +383,12 @@ export const DietDetails = () => {
                     </td>
 
                     <td className="px-4 py-3 text-content">
-                      {restriccion.cantidad_minima}{" "}
+                      {restriccion.cantidad_minima ?? "—"}{" "}
                       {restriccion.unidad_medida}
                     </td>
 
                     <td className="px-4 py-3 text-content">
-                      {restriccion.cantidad_maxima}{" "}
+                      {restriccion.cantidad_maxima ?? "—"}{" "}
                       {restriccion.unidad_medida}
                     </td>
 
@@ -371,7 +397,7 @@ export const DietDetails = () => {
                         type="button"
                         onClick={() =>
                           navigate(
-                            `/nutricionista/alimentos/${restriccion.id_alimento}`
+                            `/nutricionista/alimentos/${restriccion.alimento?.id_alimento}`
                           )
                         }
                         className="whitespace-nowrap text-xs font-medium text-health-600 hover:text-health-700 hover:underline"
@@ -387,8 +413,8 @@ export const DietDetails = () => {
         )}
       </Card>
 
-      {/* Crear menú a partir de la dieta */}
-      {user?.rol === ROLES.NUTRICIONISTA && (
+      {/* Acción para diseñar un menú. */}
+      {esNutricionista && (
         <Card className="overflow-hidden border border-health-100 bg-gradient-to-br from-health-50/70 to-white shadow-sm">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-4">
