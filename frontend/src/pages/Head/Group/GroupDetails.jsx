@@ -1,9 +1,12 @@
-
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
-import { obtenerGrupoPorId } from "../../../services/nutritionalGroupService";
+import {
+  obtenerGrupoPorId,
+  eliminarGrupoNutricional,
+} from "../../../services/nutritionalGroupService";
 import { Card } from "../../../components/Card";
+import { ConfirmModal } from "../../../components/ConfirmModal";
 
 export const GroupDetails = () => {
   const { id } = useParams();
@@ -17,6 +20,15 @@ export const GroupDetails = () => {
 
   // Estado para guardar posibles errores.
   const [error, setError] = useState(null);
+
+  // Controlar la petición de eliminación.
+  const [eliminando, setEliminando] = useState(false);
+
+  // Error específico al eliminar.
+  const [errorEliminar, setErrorEliminar] = useState(null);
+
+  // Controlar la visibilidad del modal de confirmación.
+  const [mostrarConfirmacion, setMostrarConfirmacion] = useState(false);
 
   useEffect(() => {
     const cargarGrupo = async () => {
@@ -32,7 +44,7 @@ export const GroupDetails = () => {
 
         setError(
           error.response?.data?.mensaje ||
-          "No se pudo cargar el grupo nutricional."
+            "No se pudo cargar el grupo nutricional."
         );
       } finally {
         setCargando(false);
@@ -45,15 +57,48 @@ export const GroupDetails = () => {
   // Los alimentos vienen incluidos en la respuesta del grupo.
   const alimentos = grupo?.alimentos ?? [];
 
- 
+  const handleEliminarGrupo = async () => {
+    // No permitir eliminar si tiene alimentos.
+    if (alimentos.length > 0 || eliminando) {
+      return;
+    }
+
+    try {
+      setEliminando(true);
+      setErrorEliminar(null);
+
+      await eliminarGrupoNutricional(grupo.id_grupo_nutricional);
+
+      // Regresar al listado y solicitar su actualización.
+      navigate("/jefe/grupos", {
+        state: { actualizar: true },
+      });
+    } catch (error) {
+      console.error("Error al eliminar el grupo:", error);
+
+      const codigo = error.response?.data?.codigo;
+      const mensaje = error.response?.data?.mensaje;
+
+      if (codigo === "GRUPO_CON_ALIMENTOS") {
+        setErrorEliminar(
+          "No se puede eliminar este grupo porque tiene alimentos asociados."
+        );
+      } else {
+        setErrorEliminar(
+          mensaje || "No se pudo eliminar el grupo nutricional."
+        );
+      }
+    } finally {
+      setEliminando(false);
+      setMostrarConfirmacion(false); // Cierra el modal.
+    }
+  };
 
   // Mientras esperamos la respuesta, mostramos la carga.
   if (cargando) {
     return (
       <Card className="p-8 text-center">
-        <p className="text-content-muted">
-          Cargando grupo nutricional...
-        </p>
+        <p className="text-content-muted">Cargando grupo nutricional...</p>
       </Card>
     );
   }
@@ -62,9 +107,7 @@ export const GroupDetails = () => {
   if (error) {
     return (
       <Card className="p-6 text-center">
-        <h2 className="font-semibold text-content">
-          {error}
-        </h2>
+        <h2 className="font-semibold text-content">{error}</h2>
 
         <button
           onClick={() => navigate("/jefe/grupos")}
@@ -80,9 +123,7 @@ export const GroupDetails = () => {
   if (!grupo) {
     return (
       <Card className="p-6 text-center">
-        <h2 className="font-semibold text-content">
-          Grupo no encontrado
-        </h2>
+        <h2 className="font-semibold text-content">Grupo no encontrado</h2>
 
         <button
           onClick={() => navigate("/jefe/grupos")}
@@ -128,35 +169,61 @@ export const GroupDetails = () => {
                 : "bg-amber-100 text-amber-700"
             }`}
           >
-            {grupo.estado === "guardado"
-              ? "Guardado"
-              : "Borrador"}
+            {grupo.estado === "guardado" ? "Guardado" : "Borrador"}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
-          <div>
-            <p className="text-sm text-content-muted">
-              Alimentos asociados
-            </p>
+        <div className="flex flex-col gap-4 border-t border-border pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-sm text-content-muted">Alimentos asociados</p>
 
-            <p className="text-2xl font-bold text-content">
-              {alimentos.length}
-            </p>
+              <p className="text-2xl font-bold text-content">
+                {alimentos.length}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(
+                    `/jefe/grupos/nuevo?id=${grupo.id_grupo_nutricional}`
+                  )
+                }
+                disabled={alimentos.length > 0}
+                className="rounded-lg bg-health-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-health-600 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Editar grupo
+              </button>
+
+              {/* Ahora solo abre el modal de confirmación */}
+              <button
+                type="button"
+                onClick={() => setMostrarConfirmacion(true)}
+                disabled={alimentos.length > 0 || eliminando}
+                className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {eliminando ? "Eliminando..." : "Eliminar grupo"}
+              </button>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() =>
-              navigate(
-                `/jefe/grupos/nuevo?id=${grupo.id_grupo_nutricional}`
-              )
-            }
-  
-            className="rounded-lg bg-health-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-health-600 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Editar grupo
-          </button>
+          {alimentos.length > 0 && (
+            <p className="text-xs text-content-muted">
+              No puedes editar ni eliminar este grupo porque tiene alimentos
+              asociados.
+            </p>
+          )}
+
+          {errorEliminar && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            >
+              {errorEliminar}
+            </div>
+          )}
         </div>
       </Card>
 
@@ -168,18 +235,14 @@ export const GroupDetails = () => {
           </h2>
 
           <p className="text-sm text-content-muted">
-            Listado de alimentos que pertenecen a{" "}
-            {grupo.nombre_grupo}.
+            Listado de alimentos que pertenecen a {grupo.nombre_grupo}.
           </p>
         </div>
 
         {alimentos.length > 0 ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {alimentos.map((alimento) => (
-              <Card
-                key={alimento.id_alimento}
-                className="space-y-3 p-4"
-              >
+              <Card key={alimento.id_alimento} className="space-y-3 p-4">
                 <div>
                   <h3 className="font-semibold text-content">
                     {alimento.nombre_alimento}
@@ -209,9 +272,7 @@ export const GroupDetails = () => {
                 <button
                   type="button"
                   onClick={() =>
-                    navigate(
-                      `/nutricionista/alimentos/${alimento.id_alimento}`
-                    )
+                    navigate(`/nutricionista/alimentos/${alimento.id_alimento}`)
                   }
                   className="text-sm font-medium text-health-600 hover:underline"
                 >
@@ -232,6 +293,18 @@ export const GroupDetails = () => {
           </Card>
         )}
       </section>
+
+      {/* Modal de confirmación para eliminar */}
+      <ConfirmModal
+        abierto={mostrarConfirmacion}
+        titulo="Eliminar grupo nutricional"
+        mensaje={`¿Seguro que deseas eliminar el grupo "${grupo.nombre_grupo}"? Esta acción no se puede deshacer.`}
+        textoConfirmar="Eliminar"
+        peligro
+        cargando={eliminando}
+        onConfirmar={handleEliminarGrupo}
+        onCancelar={() => setMostrarConfirmacion(false)}
+      />
     </div>
   );
 };

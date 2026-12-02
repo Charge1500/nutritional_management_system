@@ -75,3 +75,15 @@ export const actualizarGrupoNutricional = async (id, grupo) => {
 
   return data;
 };
+
+/**
+ * Elimina un grupo nutricional.
+ *
+ * @param {number|string} idGrupo
+ * @returns {Promise<Object>}
+ */
+export const eliminarGrupoNutricional = async (idGrupo) => {
+  const { data } = await api.delete(`/grupos/${idGrupo}`);
+
+  return data;
+};
