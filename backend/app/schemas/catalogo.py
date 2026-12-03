@@ -15,6 +15,9 @@ def _ensure_unique(values: list[int]) -> list[int]:
         raise ValueError("No puede haber ids repetidos.")
     return values
 
+class UserSummary(BaseModel):
+    id_usuario: int
+    nombre: str
 
 # ---------------------------------------------------------------- Grupos
 class GroupIn(BaseModel):
@@ -91,6 +94,7 @@ class DietRestrictionOut(BaseModel):
 class DietDetailOut(DietOut):
     grupos: list[GroupSummary]
     restricciones: list[DietRestrictionOut]
+    nutricionistas: list[UserSummary]
 
 
 class DietNutritionists(BaseModel):
@@ -134,12 +138,6 @@ class FoodOut(BaseModel):
     fecha_creacion: datetime
     id_grupo_nutricional: int
     id_creador: int
-
-
-class UserSummary(BaseModel):
-    id_usuario: int
-    nombre: str
-
 
 class FoodDetailOut(FoodOut):
     grupo: GroupSummary
