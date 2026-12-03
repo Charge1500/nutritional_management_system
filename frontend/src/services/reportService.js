@@ -8,6 +8,9 @@ import {
   alimentos,
   valoraciones,
   inscripcionesPacienteDieta,
+  gruposNutricionales,
+  alimentosGruposNutricionales,
+  coberturaDietaGrupo,
 } from '../data/mockData';
 
 const SIMULATED_LATENCY_MS = 250; // retardo artificial para probar el estado "cargando"
@@ -370,20 +373,7 @@ const getDietName = (id) => {
   return d ? d.nombre_dieta : `Dieta ${id}`;
 };
 
-/**
- * Report 6.2: Top 10 foods with the highest rejection rate (global).
- * Rules (confirmed with the team):
- *  - Rejection is defined ONLY by patient consumption:
- *      consumido -> accepted
- *      parcial   -> rejected
- *      pendiente -> excluded (neither numerator nor denominator)
- *      no consumption -> rejected (denominator = assigned menus)
- *  - Each appearance of a food in an assigned menu counts once.
- *  - Denominator = valid assignments (approved menu + active assignment).
- *  - Boss rejection does NOT affect the rate.
- *  - Global top 10. "Associated diet" = the diet where the food had
- *    the highest rejection rate (tie-break: more rejections, then id_dieta).
- */
+
 export async function getTop10FoodsByRejectionRate() {
   // Global accumulation: id_alimento -> aggregate
   const globalAgg = new Map();
@@ -480,36 +470,12 @@ export async function getTop10FoodsByRejectionRate() {
 // Reporte 6.3 — Revalorización vs. promedio de sala
 // ============================================================
 
-// Data-sanitizing filters (consistent with 6.2).
+
 const ONLY_APPROVED_MENUS_63 = true;
 const ONLY_ACTIVE_ASSIGNMENTS_63 = true;
 
-/**
- * Computes, per room (sala), the average acceptance rate of patients
- * in revaluation vs. the average of the rest of the room.
- *
- * Rules (confirmed with the team):
- *  - Acceptance rate is computed from consumptions (same as 6.2):
- *      consumido -> accepted
- *      parcial   -> rejected
- *      pendiente -> excluded
- *      no consumption -> rejected (denominator = assignments)
- *  - A patient is "in revaluation" if they have at least one
- *    valoración with tipo_valoracion === "revalorizacion".
- *  - Patients without any valid assignment are excluded from the
- *    room averages (no data to compute their rate).
- *  - Only active assignments of approved menus are considered.
- *
- * @returns {Array<{
- *   id: string,
- *   sala: string,
- *   generalAverage: number | null,
- *   revaluationAverage: number | null,
- *   difference: number | null,
- *   patientsCount: number,
- *   revaluationPatientsCount: number
- * }>}
- */
+
+
 export async function getRevaluationVsRoomAverage() {
   // Step 1: collect per-patient acceptance stats (reuse 6.2 logic).
   // patientId -> { accepted, total }
@@ -589,6 +555,168 @@ export async function getRevaluationVsRoomAverage() {
 
   // Sort by room name for stable output.
   rows.sort((a, b) => a.sala.localeCompare(b.sala, 'es'));
+
+  return simulateRequest(rows);
+}
+// ============================================================
+// Reporte 2 — Alimentos más utilizados de una dieta
+// ============================================================
+
+export const DEFAULT_MOST_USED_LIMIT = 10;
+
+const ONLY_APPROVED_MENUS_R2 = true;
+
+export async function getMostUsedFoodsByDiet(dietId, limit = DEFAULT_MOST_USED_LIMIT) {
+  assertValidId(dietId, 'Identificador de dieta');
+  const numericDietId = Number(dietId);
+
+  const approvedMenus = menus.filter((m) => {
+    if (Number(m.id_dieta) !== numericDietId) return false;
+    const estado = m.estado ?? m.estado_menu;
+    return !ONLY_APPROVED_MENUS_R2 || estado === 'aprobado';
+  });
+
+  if (approvedMenus.length === 0) {
+    return simulateRequest([]);
+  }
+
+  const approvedMenuIds = new Set(approvedMenus.map((m) => m.id_menu));
+
+  const countByFood = new Map();
+  for (const item of contenidoMenuAlimento) {
+    if (!approvedMenuIds.has(item.id_menu)) continue;
+    countByFood.set(item.id_alimento, (countByFood.get(item.id_alimento) || 0) + 1);
+  }
+
+  const rows = [];
+  for (const [idAlimento, veces] of countByFood.entries()) {
+    const food = alimentos.find((a) => a.id_alimento === idAlimento);
+    if (!food) continue;
+
+    let grupoNombre = '—';
+    if (food.id_grupo_nutricional != null) {
+      const g = gruposNutricionales.find((x) => x.id_grupo_nutricional === food.id_grupo_nutricional);
+      grupoNombre = g ? g.nombre_grupo : '—';
+    } else {
+      const rel = alimentosGruposNutricionales.find((r) => r.id_alimento === idAlimento);
+      if (rel) {
+        const g = gruposNutricionales.find((x) => x.id_grupo_nutricional === rel.id_grupo_nutricional);
+        grupoNombre = g ? g.nombre_grupo : '—';
+      }
+    }
+
+    rows.push({
+      id_alimento: food.id_alimento,
+      nombre_alimento: food.nombre_alimento,
+      nivel_calorico: food.nivel_calorico,
+      grupo: grupoNombre,
+      veces_en_menus: veces,
+    });
+  }
+
+  rows.sort((a, b) => {
+    if (b.veces_en_menus !== a.veces_en_menus) return b.veces_en_menus - a.veces_en_menus;
+    return a.nombre_alimento.localeCompare(b.nombre_alimento, 'es');
+  });
+
+  return simulateRequest(rows.slice(0, limit));
+}
+// ============================================================
+// Reporte 5 — Comparación de menús entre dietas
+// ============================================================
+
+const ONLY_APPROVED_MENUS_R5 = true;
+
+// Sum of proportions must be exactly 100 to count as "cumplidas".
+const PROPORTIONS_TOTAL = 100;
+
+export async function getDietComparison(idsDieta) {
+  const dietIds = idsDieta.map((id) => Number(id));
+
+  const rows = [];
+
+  for (const dietId of dietIds) {
+    const dieta = dietas.find((d) => d.id_dieta === dietId);
+    if (!dieta) continue;
+
+    const approvedMenus = menus.filter((m) => {
+      if (Number(m.id_dieta) !== dietId) return false;
+      const estado = m.estado ?? m.estado_menu;
+      return !ONLY_APPROVED_MENUS_R5 || estado === 'aprobado';
+    });
+
+    const approvedMenuIds = new Set(approvedMenus.map((m) => m.id_menu));
+
+    // Foods in approved menus
+    const foodIds = new Set();
+    for (const item of contenidoMenuAlimento) {
+      if (approvedMenuIds.has(item.id_menu)) foodIds.add(item.id_alimento);
+    }
+
+    // Distribution by group
+    const groupCount = new Map();
+    for (const idAlimento of foodIds) {
+      const rel = alimentosGruposNutricionales.find((r) => r.id_alimento === idAlimento);
+      if (!rel) continue;
+      const g = gruposNutricionales.find((x) => x.id_grupo_nutricional === rel.id_grupo_nutricional);
+      if (!g) continue;
+      groupCount.set(g.nombre_grupo, (groupCount.get(g.nombre_grupo) || 0) + 1);
+    }
+    const distribucion_por_grupo = Array.from(groupCount.entries())
+      .map(([grupo, alimentos]) => ({ grupo, alimentos }))
+      .sort((a, b) => b.alimentos - a.alimentos || a.grupo.localeCompare(b.grupo, 'es'));
+
+    // Distribution by caloric level
+    const levelCount = { bajo: 0, medio: 0, alto: 0 };
+    for (const idAlimento of foodIds) {
+      const food = alimentos.find((a) => a.id_alimento === idAlimento);
+      if (food && levelCount[food.nivel_calorico] !== undefined) {
+        levelCount[food.nivel_calorico] += 1;
+      }
+    }
+    const distribucion_por_nivel = Object.entries(levelCount)
+      .filter(([, count]) => count > 0)
+      .map(([nivel_calorico, alimentos]) => ({ nivel_calorico, alimentos }));
+
+    // Criterion 1: proportions sum exactly 100 in every approved menu
+    let proporciones_cumplidas = null;
+    if (approvedMenus.length > 0 && approvedMenus.every((m) => m.proporciones)) {
+      proporciones_cumplidas = approvedMenus.every((m) => {
+        const p = m.proporciones;
+        const total = Number(p.entrante || 0) + Number(p.plato_fuerte || 0)
+          + Number(p.postre || 0) + Number(p.bebida || 0);
+        return total === PROPORTIONS_TOTAL;
+      });
+    }
+
+    // Criterion 2: all groups the diet covers are represented
+    const requiredGroupIds = coberturaDietaGrupo
+      .filter((c) => c.id_dieta === dietId)
+      .map((c) => c.id_grupo_nutricional);
+    let grupos_cubiertos = null;
+    if (requiredGroupIds.length > 0) {
+      const representedGroupIds = new Set();
+      for (const idAlimento of foodIds) {
+        const rel = alimentosGruposNutricionales.find((r) => r.id_alimento === idAlimento);
+        if (rel) representedGroupIds.add(rel.id_grupo_nutricional);
+      }
+      grupos_cubiertos = requiredGroupIds.every((gid) => representedGroupIds.has(gid));
+    }
+
+    // Criterion 3: cantidad_total_alimentos > 0 in every approved menu
+    let cantidad_total = null;
+    if (approvedMenus.length > 0 && approvedMenus.every((m) => m.cantidad_total_alimentos != null)) {
+      cantidad_total = approvedMenus.every((m) => Number(m.cantidad_total_alimentos) > 0);
+    }
+
+    rows.push({
+      id_dieta: dietId,
+      nombre_dieta: dieta.nombre_dieta,
+      distribucion_por_grupo,
+      distribucion_por_nivel,
+      criterios: { proporciones_cumplidas, grupos_cubiertos, cantidad_total },
+    });
+  }
 
   return simulateRequest(rows);
 }

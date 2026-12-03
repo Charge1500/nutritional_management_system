@@ -28,6 +28,8 @@ import { ReportPerformanceByCaloricLevel } from '../pages/Reports/ReportPerforma
 import { ReportCaloricCorrelation } from '../pages/Reports/ReportCaloricCorrelation';
 import { ReportTop10Rejection } from '../pages/Reports/ReportTop10Rejection';
 import { ReportRevaluationVsRoom } from '../pages/Reports/ReportRevaluationVsRoom';
+import { ReportMostUsedFoods } from '../pages/Reports/ReportMostUsedFoods';
+import { ReportDietComparison } from '../pages/Reports/ReportDietComparison';
 
 // Componente temporal: cada *compañero* lo sustituye por su página real
 const Placeholder = ({ title }) => (
@@ -101,6 +103,8 @@ export function AppRoutes() {
           <Route path="/reportes/correlacion-calorica" element={<ReportCaloricCorrelation />} />
           <Route path="/reportes/top-rechazo" element={<ReportTop10Rejection />} />
           <Route path="/reportes/revalorizacion-vs-sala" element={<ReportRevaluationVsRoom />} />
+          <Route path="/reportes/alimentos-mas-utilizados" element={<ReportMostUsedFoods />} />
+          <Route path="/reportes/comparacion-dietas" element={<ReportDietComparison />} />
         </Route>
 
       </Route>
