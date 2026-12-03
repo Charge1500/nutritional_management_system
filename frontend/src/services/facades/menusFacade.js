@@ -5,7 +5,7 @@ import {
 } from "../menuService";
 import {
   obtenerDietaPorId,
-  obtenerGruposDeDieta,
+  
 } from "../dietService";
 
 
@@ -25,9 +25,7 @@ export const obtenerDetallesMenu = (idMenu) => {
   const dieta = obtenerDietaPorId(menu.id_dieta);
 
   // 4. Obtener los grupos nutricionales de esa dieta.
-  const grupos = dieta
-    ? obtenerGruposDeDieta(dieta.id_dieta)
-    : [];
+  const grupos = dieta.grupos;
 
   // 5. Obtener los alimentos del menú y sus grupos.
   const alimentos = obtenerAlimentosDeMenu(menu.id_menu).map(

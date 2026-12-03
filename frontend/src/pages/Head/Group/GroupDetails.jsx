@@ -139,10 +139,10 @@ export const GroupDetails = () => {
     <div className="space-y-6">
       {/* Navegación */}
       <button
-        onClick={() => navigate("/jefe/grupos")}
+        onClick={() => navigate(-1)}
         className="text-sm font-medium text-health-600 hover:underline"
       >
-        ← Volver a grupos nutricionales
+        ← Regresar
       </button>
 
       {/* Información del grupo */}
