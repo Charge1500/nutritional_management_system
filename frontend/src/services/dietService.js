@@ -58,3 +58,18 @@ export const eliminarDieta = async (idDieta) => {
 
   return respuesta.data;
 };
+
+// Asigna los nutricionistas que trabajarán con una dieta.
+export const asignarNutricionistasADieta = async (
+  idDieta,
+  idsNutricionista
+) => {
+  const { data } = await api.put(
+    `/dietas/${idDieta}/nutricionistas`,
+    {
+      ids_nutricionista: idsNutricionista,
+    }
+  );
+
+  return data;
+};
