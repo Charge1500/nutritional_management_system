@@ -12,11 +12,6 @@ _ID_TABLES = {
 
 
 def nutritionist_attends_diet(db: Connection, nutritionist_id: int, diet_id: int) -> bool:
-    """¿Este usuario atiende la dieta? El jefe atiende todas.
-
-    No comprueba que la dieta exista: quien la llame debe hacerlo aparte.
-    Es la función que usa Backend 2 para validar quién genera, asigna o revisa menús.
-    """
     sql = """
     SELECT EXISTS (SELECT 1 FROM nutricionista_dieta
                    WHERE id_nutricionista = :user_id AND id_dieta = :diet_id)
@@ -79,6 +74,19 @@ def get_diet(db: Connection, diet_id: int) -> dict | None:
         {"diet_id": diet_id},
     ).mappings().all()
 
+    nutritionists = db.execute(
+        text(
+            """
+            SELECT u.id_usuario, u.nombre
+            FROM nutricionista_dieta nd
+            JOIN usuario u ON u.id_usuario = nd.id_nutricionista
+            WHERE nd.id_dieta = :diet_id
+            ORDER BY u.nombre
+            """
+        ),
+        {"diet_id": diet_id},
+    ).mappings().all()
+
     result = dict(diet)
     result["grupos"] = [dict(group) for group in groups]
     result["restricciones"] = [
@@ -89,6 +97,7 @@ def get_diet(db: Connection, diet_id: int) -> dict | None:
         }
         for r in restrictions
     ]
+    result["nutricionistas"] = [dict(n) for n in nutritionists]
     return result
 
 

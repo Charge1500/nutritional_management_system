@@ -301,3 +301,11 @@ def test_delete_missing_diet(client, jefe):
 
 def test_delete_diet_only_boss(client, elena):
     assert client.delete("/api/v1/dietas/1", headers=elena).status_code == 403
+
+def test_get_diet_includes_nutritionists(client, jefe, clean_test_diets):
+    diet = _create(client, jefe, "TEST con nutricionistas")
+    assert diet["nutricionistas"] == []
+    client.put(f"/api/v1/dietas/{diet['id_dieta']}/nutricionistas", json={"ids_nutricionista": [3]}, headers=jefe)
+    body = client.get(f"/api/v1/dietas/{diet['id_dieta']}", headers=jefe).json()
+    assert [n["id_usuario"] for n in body["nutricionistas"]] == [3]
+    assert {"id_usuario", "nombre"} == set(body["nutricionistas"][0])
