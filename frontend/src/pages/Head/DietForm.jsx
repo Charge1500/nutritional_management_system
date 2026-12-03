@@ -5,12 +5,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   obtenerDatosFormularioDieta,
   obtenerDatosNuevaDieta,
+  guardarDieta,
 } from "../../services/facades/nutritionistBossFecade";
-
-import {
-  crearDieta,
-  actualizarDieta,
-} from "../../services/dietService";
 
 import { Input } from "../../components/Input";
 import { Select } from "../../components/Select";
@@ -27,6 +23,21 @@ const ESTADOS_DIETA = {
 const FORMULARIO_INICIAL = {
   nombre_dieta: "",
   programa: "",
+};
+
+// Obtiene el mensaje enviado por el backend.
+const obtenerMensajeError = (error, mensajePredeterminado) => {
+  const respuesta = error.response?.data;
+
+  if (typeof respuesta?.mensaje === "string") {
+    return respuesta.mensaje;
+  }
+
+  if (typeof respuesta?.detail === "string") {
+    return respuesta.detail;
+  }
+
+  return mensajePredeterminado;
 };
 
 export const DietForm = () => {
@@ -108,9 +119,10 @@ export const DietForm = () => {
         if (!activo) return;
 
         setError(
-          error.response?.data?.detail ||
-          error.response?.data?.mensaje ||
-          "No se pudieron cargar los datos de la dieta."
+          obtenerMensajeError(
+            error,
+            "No se pudieron cargar los datos de la dieta."
+          )
         );
       } finally {
         if (activo) {
@@ -217,7 +229,7 @@ export const DietForm = () => {
     setCantidadMaxima("");
   };
 
-  // Eliminar una restricción.
+  // Eliminar una restricción del formulario.
   const eliminarRestriccion = (idAlimento) => {
     setRestricciones((prev) =>
       prev.filter(
@@ -227,7 +239,7 @@ export const DietForm = () => {
     );
   };
 
-  // Crear o actualizar la dieta según el estado solicitado.
+  // Crear o actualizar una dieta.
   const handleGuardar = async (estadoSolicitado) => {
     if (guardando) return;
 
@@ -263,24 +275,28 @@ export const DietForm = () => {
     try {
       setGuardando(true);
 
-      if (modoEdicion) {
-        await actualizarDieta(Number(idDieta), datos);
-      } else {
-        await crearDieta(datos);
-      }
+      // El Facade decide si crea o actualiza.
+      await guardarDieta(
+        modoEdicion ? Number(idDieta) : null,
+        datos
+      );
 
       // Regresar al listado y solicitar su actualización.
       navigate("/jefe/dietas", {
         state: { actualizar: true },
       });
+
     } catch (error) {
       console.error("Error al guardar la dieta:", error);
 
+      // Mostrar el mensaje proporcionado por el backend.
       setError(
-        error.response?.data?.detail ||
-        error.response?.data?.mensaje ||
-        "No se pudo guardar la dieta. Comprueba los datos e inténtalo nuevamente."
+        obtenerMensajeError(
+          error,
+          "No se pudo guardar la dieta. Comprueba los datos e inténtalo nuevamente."
+        )
       );
+
     } finally {
       setGuardando(false);
     }

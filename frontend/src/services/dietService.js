@@ -50,3 +50,11 @@ export const actualizarDieta = async (id, datosDieta) => {
 
   return respuesta.data;
 };
+
+// Eliminar una dieta existente.
+// La API impide eliminar dietas que tengan menús asociados.
+export const eliminarDieta = async (idDieta) => {
+  const respuesta = await api.delete(`/dietas/${idDieta}`);
+
+  return respuesta.data;
+};

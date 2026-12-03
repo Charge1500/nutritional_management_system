@@ -3,6 +3,9 @@ import { obtenerMenus } from "../menuService";
 import {
   obtenerTodasLasDietas,
   obtenerDietaPorId,
+  crearDieta,
+  actualizarDieta,
+  eliminarDieta
 } from "../dietService";
 
 import { obtenerAlimentos } from "../foodService";
@@ -95,4 +98,24 @@ export const obtenerDatosNuevaDieta = async () => {
     gruposDisponibles,
     alimentosDisponibles,
   };
+};
+
+
+// ===============================
+// Gestión de dietas
+// ===============================
+
+// Crea una dieta nueva o actualiza una existente.
+export const guardarDieta = async (idDieta, datosDieta) => {
+  if (idDieta !== null && idDieta !== undefined) {
+    return actualizarDieta(idDieta, datosDieta);
+  }
+
+  return crearDieta(datosDieta);
+};
+
+// Elimina una dieta.
+// El backend valida si puede eliminarse.
+export const eliminarDietaJefe = async (idDieta) => {
+  return eliminarDieta(idDieta);
 };

@@ -7,11 +7,13 @@ import { ROLES } from "../../data/roles";
 import {
   obtenerDietaPorId,
   obtenerDietasAutorizadas,
+  eliminarDieta,
 } from "../../services/dietService";
 
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { useAuth } from "../../hooks/useAuth";
+import { ConfirmModal } from "../../components/ConfirmModal";
 
 export const DietDetails = () => {
   const { user } = useAuth();
@@ -27,6 +29,11 @@ export const DietDetails = () => {
   // Estados de carga y error.
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
+
+  // Estados para eliminar la dieta.
+  const [eliminando, setEliminando] = useState(false);
+  const [errorEliminar, setErrorEliminar] = useState("");
+  const [modalEliminarAbierto, setModalEliminarAbierto] = useState(false);
 
   const esJefe = user?.rol === ROLES.JEFE;
   const esNutricionista = user?.rol === ROLES.NUTRICIONISTA;
@@ -57,9 +64,13 @@ export const DietDetails = () => {
         console.error("Error al cargar los detalles de la dieta:", error);
 
         if (componenteActivo) {
+          const detalle = error.response?.data?.detail;
+          const mensaje = error.response?.data?.mensaje;
+
           setError(
-            error.response?.data?.detail ||
-              "No fue posible cargar los detalles de la dieta."
+            (typeof mensaje === "string" && mensaje) ||
+            (typeof detalle === "string" && detalle) ||
+            "No fue posible cargar los detalles de la dieta."
           );
         }
       } finally {
@@ -76,6 +87,36 @@ export const DietDetails = () => {
       componenteActivo = false;
     };
   }, [id, esNutricionista]);
+
+  // Elimina la dieta.
+  const handleEliminar = async () => {
+  try {
+    setErrorEliminar("");
+    setEliminando(true);
+
+    await eliminarDieta(dieta.id_dieta);
+
+    setModalEliminarAbierto(false);
+
+    // Regresamos al listado después de eliminar correctamente.
+    navigate(-1);
+  } catch (error) {
+    console.error("Error al eliminar la dieta:", error);
+
+    const detalle = error.response?.data?.detail;
+    const mensaje = error.response?.data?.mensaje;
+
+    setErrorEliminar(
+      (typeof mensaje === "string" && mensaje) ||
+      (typeof detalle === "string" && detalle) ||
+      "No se pudo eliminar la dieta. Inténtalo nuevamente."
+    );
+
+    setModalEliminarAbierto(false);
+  } finally {
+    setEliminando(false);
+  }
+};
 
   // Comprobamos si la dieta está autorizada para el nutricionista.
   const dietaAutorizada = dietasAutorizadas.some(
@@ -184,8 +225,8 @@ export const DietDetails = () => {
   return (
     <section className="mx-auto max-w-7xl space-y-8">
 
-      {/* Navegación y acción principal. */}
-      <div className="flex items-center justify-between gap-4">
+      {/* Navegación y acciones principales. */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <Button
           variant="ghost"
           onClick={() => navigate(-1)}
@@ -196,17 +237,41 @@ export const DietDetails = () => {
         </Button>
 
         {esJefe && (
-          <Button
-            variant="health"
-            onClick={() =>
-              navigate(`/jefe/dietas/nueva?id=${dieta.id_dieta}`)
-            }
-            className="gap-2"
+          <div className="flex flex-wrap gap-3">
+            <Button
+              variant="health"
+              onClick={() =>
+                navigate(`/jefe/dietas/nueva?id=${dieta.id_dieta}`)
+              }
+              className="gap-2"
+            >
+              Editar dieta
+            </Button>
+
+           <button
+            type="button"
+            onClick={() => {
+              setErrorEliminar("");
+              setModalEliminarAbierto(true);
+            }}
+            disabled={eliminando}
+            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Editar dieta
-          </Button>
+            Eliminar dieta
+          </button>
+          </div>
         )}
       </div>
+
+      {/* Error devuelto por el backend al intentar eliminar. */}
+      {errorEliminar && (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          {errorEliminar}
+        </div>
+      )}
 
       {/* Encabezado. */}
       <header className="space-y-3">
@@ -252,7 +317,7 @@ export const DietDetails = () => {
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div>
             <p className="text-sm text-content-muted">
-              Identificador
+              Id
             </p>
 
             <p className="mt-1 font-medium text-content">
@@ -279,7 +344,6 @@ export const DietDetails = () => {
               {fechaCreacion}
             </p>
           </div>
-
         </div>
       </Card>
 
@@ -310,23 +374,19 @@ export const DietDetails = () => {
                   <h3 className="font-medium text-content">
                     {grupo.nombre_grupo}
                   </h3>
-
-
                 </div>
 
-                
-                  <button
-                    type="button"
-                    onClick={() =>
-                      navigate(
-                        `/nutricionista/grupos/${grupo.id_grupo_nutricional}`
-                      )
-                    }
-                    className="text-xs font-medium text-health-600 hover:text-health-700 hover:underline"
-                  >
-                    Ver detalles →
-                  </button>
-                
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      `/nutricionista/grupos/${grupo.id_grupo_nutricional}`
+                    )
+                  }
+                  className="text-xs font-medium text-health-600 hover:text-health-700 hover:underline"
+                >
+                  Ver detalles →
+                </button>
               </div>
             ))}
           </div>
@@ -467,6 +527,18 @@ export const DietDetails = () => {
           </div>
         </Card>
       )}
+
+      <ConfirmModal
+  abierto={modalEliminarAbierto}
+  titulo="Eliminar dieta"
+  mensaje={`¿Estás segura de que deseas eliminar la dieta "${dieta.nombre_dieta}"? Esta acción no se puede deshacer.`}
+  textoConfirmar="Eliminar dieta"
+  textoCancelar="Cancelar"
+  cargando={eliminando}
+  peligro={true}
+  onConfirmar={handleEliminar}
+  onCancelar={() => setModalEliminarAbierto(false)}
+/>
     </section>
   );
 };
