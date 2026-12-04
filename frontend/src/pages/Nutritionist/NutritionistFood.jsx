@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-
+import { useAuth } from "../../hooks/useAuth";
 import { obtenerAlimentos } from "../../services/foodService";
 import { obtenerGruposNutricionales } from "../../services/nutritionalGroupService";
 
@@ -10,9 +10,19 @@ import { Button } from "../../components/Button";
 
 export const NutritionistFood = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
+
+const [vista, setVista] = useState("todos");
 
   // Almacena los alimentos obtenidos del backend.
   const [alimentos, setAlimentos] = useState([]);
+  const alimentosVisibles =
+  vista === "mios"
+    ? alimentos.filter(
+        (food) =>
+          Number(food.id_creador) === Number(user?.id_usuario)
+      )
+    : alimentos;
 
   // Almacena los grupos nutricionales para el selector.
   const [grupos, setGrupos] = useState([]);
@@ -115,7 +125,32 @@ useEffect(() => {
           + Registrar alimento
         </Button>
       </div>
+{/* Selector de alimentos */}
+<div className="flex gap-3 border-b border-gray-200">
+  <button
+    type="button"
+    onClick={() => setVista("todos")}
+    className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+      vista === "todos"
+        ? "border-health-600 text-health-700"
+        : "border-transparent text-content-muted hover:text-content"
+    }`}
+  >
+    Todos los alimentos
+  </button>
 
+  <button
+    type="button"
+    onClick={() => setVista("mios")}
+    className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+      vista === "mios"
+        ? "border-health-600 text-health-700"
+        : "border-transparent text-content-muted hover:text-content"
+    }`}
+  >
+    Mis alimentos
+  </button>
+</div>
       {/* Filtros */}
       <FoodFilters
         grupos={grupos}
@@ -131,7 +166,7 @@ useEffect(() => {
           </p>
 
           <p className="mt-1 text-2xl font-bold text-content">
-            {alimentos.length}
+            {alimentosVisibles.length}
           </p>
         </div>
       )}
@@ -152,7 +187,7 @@ useEffect(() => {
           </div>
         ) : alimentos.length > 0 ? (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {alimentos.map((food) => (
+            {alimentosVisibles.map((food) => (
               <FoodCard
                 key={food.id_alimento}
                 food={food}
