@@ -7,29 +7,20 @@ import {
    solicitudes, 
   consumos,
   dietas,
-  inscripcionesPacienteDieta,
   valoraciones,
   usuarios,
 } from "../data/mockData";
 import { ROLES } from "../data/roles";
+import { api } from "./api";
 
-// Obtiene las dietas en las que está inscrito un paciente.
-export const obtenerDietasInscritas = (idPaciente) => {
-  // Buscamos las inscripciones del paciente.
-  const inscripciones = inscripcionesPacienteDieta.filter(
-    (inscripcion) => inscripcion.id_usuario === Number(idPaciente)
-  );
-
-  // Obtenemos los datos completos de cada dieta.
-  return inscripciones
-    .map((inscripcion) =>
-      dietas.find((dieta) => dieta.id_dieta === inscripcion.id_dieta)
-    )
-    .filter(Boolean);
+// Obtiene las dietas inscritas del paciente desde el backend.
+export const obtenerDietasInscritas = async (idPaciente) => {
+  const { data } = await api.get(`/pacientes/${idPaciente}/dietas`);
+  return data;
 };
-
 // Obtiene los menús asignados a un paciente.
 // Enriquece cada asignación con el menú y la dieta correspondientes.
+
 export const obtenerMenusAsignados = (idPaciente) => {
   return menusAsignados
     .filter(

@@ -1,4 +1,5 @@
 // src/pages/Patient/PatientHome.jsx
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import {
@@ -14,7 +15,51 @@ export const PatientHome = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  // Si no hay usuario, mostramos un aviso (no debería pasar gracias a ProtectedRoute)
+  // Estados para las dietas obtenidas desde el backend.
+  const [dietas, setDietas] = useState([]);
+  const [cargandoDietas, setCargandoDietas] = useState(true);
+  const [errorDietas, setErrorDietas] = useState(null);
+
+  const idPaciente = user?.id_usuario;
+
+  // Cargamos las dietas inscritas del paciente desde FastAPI.
+  useEffect(() => {
+    if (!idPaciente) return;
+
+    let activo = true;
+
+    const cargarDietas = async () => {
+      setCargandoDietas(true);
+      setErrorDietas(null);
+      setDietas([]);
+
+      try {
+        const datos = await obtenerDietasInscritas(idPaciente);
+
+        if (activo) {
+          setDietas(datos);
+        }
+      } catch (error) {
+        if (activo) {
+          setErrorDietas(
+            "No se pudieron cargar las dietas inscritas."
+          );
+        }
+      } finally {
+        if (activo) {
+          setCargandoDietas(false);
+        }
+      }
+    };
+
+    cargarDietas();
+
+    return () => {
+      activo = false;
+    };
+  }, [idPaciente]);
+
+  // Si no hay usuario, mostramos un aviso.
   if (!user) {
     return (
       <Card>
@@ -28,9 +73,8 @@ export const PatientHome = () => {
     );
   }
 
-  // Cargamos los datos del paciente desde los servicios.
+  // Los menús y valoraciones mantienen temporalmente los datos simulados.
   const menus = obtenerMenusAsignados(user.id_usuario);
-  const dietas = obtenerDietasInscritas(user.id_usuario);
   const valoraciones = obtenerValoracionesDePaciente(user.id_usuario);
 
   // Contamos los menús ya consumidos.
@@ -76,55 +120,90 @@ export const PatientHome = () => {
       >
         <Card className="flex items-center gap-4">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-health-500/10">
-            <span className="text-2xl text-health-500" aria-hidden="true">
+            <span
+              className="text-2xl text-health-500"
+              aria-hidden="true"
+            >
               ≡
             </span>
           </div>
+
           <div>
-            <p className="text-2xl font-bold text-content">{menus.length}</p>
-            <p className="text-sm text-content-muted">Menús asignados</p>
+            <p className="text-2xl font-bold text-content">
+              {menus.length}
+            </p>
+            <p className="text-sm text-content-muted">
+              Menús asignados
+            </p>
           </div>
         </Card>
 
         <Card className="flex items-center gap-4">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-health-500/10">
-            <span className="text-2xl text-health-500" aria-hidden="true">
+            <span
+              className="text-2xl text-health-500"
+              aria-hidden="true"
+            >
               ✓
             </span>
           </div>
+
           <div>
             <p className="text-2xl font-bold text-content">
               {menusConsumidos}
             </p>
-            <p className="text-sm text-content-muted">Consumidos</p>
+            <p className="text-sm text-content-muted">
+              Consumidos
+            </p>
           </div>
         </Card>
 
         <Card className="flex items-center gap-4">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-health-500/10">
-            <span className="text-2xl text-health-500" aria-hidden="true">
+            <span
+              className="text-2xl text-health-500"
+              aria-hidden="true"
+            >
               ◉
             </span>
           </div>
+
           <div>
-            <p className="text-2xl font-bold text-content">{dietas.length}</p>
-            <p className="text-sm text-content-muted">Dietas inscritas</p>
+            <p className="text-2xl font-bold text-content">
+              {cargandoDietas || errorDietas ? "—" : dietas.length}
+            </p>
+            <p className="text-sm text-content-muted">
+              Dietas inscritas
+            </p>
           </div>
         </Card>
       </section>
 
-      {/* Dietas inscritas */}
+      {/* Dietas inscritas obtenidas desde el backend */}
       <section className="space-y-5">
         <header>
           <h2 className="text-xl font-bold text-content sm:text-2xl">
             Mis dietas inscritas
           </h2>
+
           <p className="mt-1 text-sm text-content-muted">
             Dietas en las que estás inscrito actualmente.
           </p>
         </header>
 
-        {dietas.length === 0 ? (
+        {cargandoDietas ? (
+          <Card className="py-10 text-center">
+            <p className="text-sm text-content-muted">
+              Cargando dietas inscritas...
+            </p>
+          </Card>
+        ) : errorDietas ? (
+          <Card className="py-10 text-center">
+            <p className="text-sm text-red-600">
+              {errorDietas}
+            </p>
+          </Card>
+        ) : dietas.length === 0 ? (
           <Card className="py-10 text-center">
             <p className="text-sm text-content-muted">
               No estás inscrito en ninguna dieta.
@@ -143,15 +222,8 @@ export const PatientHome = () => {
                 </p>
 
                 <p className="text-sm text-content-muted">
-                  Estado: {dieta.estado_dieta}
+                  Estado: {dieta.estado}
                 </p>
-
-                {dieta.calorias_minimas && dieta.calorias_maximas && (
-                  <p className="text-sm text-content-muted">
-                    Rango calórico: {dieta.calorias_minimas} -{" "}
-                    {dieta.calorias_maximas} kcal
-                  </p>
-                )}
               </Card>
             ))}
           </div>
@@ -164,6 +236,7 @@ export const PatientHome = () => {
           <h2 className="text-xl font-bold text-content sm:text-2xl">
             Mis menús asignados
           </h2>
+
           <p className="mt-1 text-sm text-content-muted">
             Consulta y registra el consumo de tus menús.
           </p>
@@ -193,6 +266,7 @@ export const PatientHome = () => {
           <h2 className="text-xl font-bold text-content sm:text-2xl">
             Mis valoraciones
           </h2>
+
           <p className="mt-1 text-sm text-content-muted">
             Historial de valoraciones nutricionales recibidas.
           </p>
