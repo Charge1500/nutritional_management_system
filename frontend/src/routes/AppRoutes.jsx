@@ -30,7 +30,8 @@ import { ReportTop10Rejection } from '../pages/Reports/ReportTop10Rejection';
 import { ReportRevaluationVsRoom } from '../pages/Reports/ReportRevaluationVsRoom';
 import { ReportMostUsedFoods } from '../pages/Reports/ReportMostUsedFoods';
 import { ReportDietComparison } from '../pages/Reports/ReportDietComparison';
-import NutritionalInfoForm from '../pages/Nutritionist/ NutritionalField';
+import { NutritionalInfoForm } from '../pages/Nutritionist/ NutritionalForm';
+
 
 
 // Componente temporal: cada *compañero* lo sustituye por su página real

@@ -8,12 +8,15 @@ import {
   guardarFichaNutricional,
 } from "../../services/foodService";
 
+//muestra los campos nutricionales habituales
 import { NutritionalCommonFields } from "../../components/nutritionist/nutritional-info/NutritionalCommonFields";
-import { NutritionalField } from "../../components/nutritionist/nutritional-info/ NutritionalField"; 
+
+//atributos personalizados
+import { NutritionalAdditionalFields } from "../../components/nutritionist/nutritional-info/NutritionalAdditionalFields";
 
 
 
-const NutritionalInfoForm = () => {
+export const NutritionalInfoForm = () => {
   const { id } = useParams();
   const navigate = useNavigate();
 
@@ -21,7 +24,7 @@ const NutritionalInfoForm = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+
 
   // Cargar la ficha nutricional del alimento.
   useEffect(() => {
@@ -49,7 +52,7 @@ const NutritionalInfoForm = () => {
         } else {
           setError(
             error.response?.data?.mensaje ||
-              "No se pudo cargar la ficha nutricional."
+            "No se pudo cargar la ficha nutricional."
           );
         }
       } finally {
@@ -67,25 +70,14 @@ const NutritionalInfoForm = () => {
   }, [id]);
 
   // Agregar un atributo personalizado.
-  const handleAddField = () => {
-    const nombre = prompt("Nombre del nuevo atributo:");
+  const handleAddField = (nombre) => {
+  setData((prev) => ({
+    ...prev,
+    [nombre]: "",
+  }));
 
-    if (!nombre || !nombre.trim()) return;
-
-    const nombreLimpio = nombre.trim();
-
-    if (Object.hasOwn(data, nombreLimpio)) {
-      setError("Ya existe un atributo con ese nombre.");
-      return;
-    }
-
-    setData((prev) => ({
-      ...prev,
-      [nombreLimpio]: "",
-    }));
-
-    setError("");
-  };
+  setError("");
+};
 
   // Actualizar el valor de un atributo personalizado.
   const handleChangeField = (name, value) => {
@@ -129,27 +121,27 @@ const NutritionalInfoForm = () => {
   };
 
   // Guardar la ficha nutricional.
- const handleSubmit = async (event) => {
-  event.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
 
-  try {
-    setSaving(true);
-    setError("");
+    try {
+      setSaving(true);
+      setError("");
 
-    await guardarFichaNutricional(id, {
-      informacion_nutricional: data,
-    });
+      await guardarFichaNutricional(id, {
+        informacion_nutricional: data,
+      });
 
-    navigate(-1);
-  } catch (error) {
-    setError(
-      error.response?.data?.mensaje ||
+      navigate(-1);
+    } catch (error) {
+      setError(
+        error.response?.data?.mensaje ||
         "No se pudo guardar la ficha nutricional."
-    );
-  } finally {
-    setSaving(false);
-  }
-};
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -192,99 +184,15 @@ const NutritionalInfoForm = () => {
         </section>
 
         {/* Atributos personalizados */}
-        <section className="space-y-4 rounded-xl border border-border bg-surface p-5">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold text-content">
-                Información adicional
-              </h2>
 
-              <p className="mt-1 text-sm text-content-muted">
-                Agrega otros datos nutricionales que necesites registrar.
-              </p>
-            </div>
+        <NutritionalAdditionalFields
+          data={data}
+          onAddField={handleAddField}
+          onRenameField={handleRenameField}
+          onRemoveField={handleRemoveField}
+          onChangeField={handleChangeField}
+        />
 
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleAddField}
-            >
-              + Agregar atributo
-            </Button>
-          </div>
-
-          {Object.entries(data)
-            .filter(
-              ([name]) =>
-                ![
-                  "descripcion",
-                  "porcion",
-                  "unidad",
-                  "calorias",
-                  "proteinas",
-                  "carbohidratos",
-                  "grasas",
-                  "alergenos",
-                ].includes(name)
-            )
-            .map(([name, value]) => (
-              <div
-                key={name}
-                className="space-y-3 rounded-lg border border-border p-4"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="font-medium text-content">
-                    {name}
-                  </h3>
-
-                  <div className="flex gap-3">
-                    <button
-                      type="button"
-                      onClick={() => handleRenameField(name)}
-                      className="text-sm text-health-600 hover:underline"
-                    >
-                      Renombrar
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveField(name)}
-                      className="text-sm text-red-600 hover:underline"
-                    >
-                      Eliminar
-                    </button>
-                  </div>
-                </div>
-
-                <NutritionalField
-                  name={name}
-                  value={value}
-                  allowTypeChange
-                  onChange={(nextValue) =>
-                    handleChangeField(name, nextValue)
-                  }
-                />
-              </div>
-            ))}
-
-          {Object.keys(data).filter(
-            (name) =>
-              ![
-                "descripcion",
-                "porcion",
-                "unidad",
-                "calorias",
-                "proteinas",
-                "carbohidratos",
-                "grasas",
-                "alergenos",
-              ].includes(name)
-          ).length === 0 && (
-            <p className="text-sm text-content-muted">
-              Todavía no has agregado información adicional.
-            </p>
-          )}
-        </section>
 
         {/* Mensajes */}
         {error && (
@@ -293,11 +201,6 @@ const NutritionalInfoForm = () => {
           </div>
         )}
 
-        {success && (
-          <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
-            {success}
-          </div>
-        )}
 
         {/* Acciones */}
         <div className="flex justify-end gap-3">
@@ -319,4 +222,4 @@ const NutritionalInfoForm = () => {
   );
 };
 
-export default NutritionalInfoForm;
+
