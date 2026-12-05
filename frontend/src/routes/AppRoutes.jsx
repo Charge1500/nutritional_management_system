@@ -30,6 +30,8 @@ import { ReportTop10Rejection } from '../pages/Reports/ReportTop10Rejection';
 import { ReportRevaluationVsRoom } from '../pages/Reports/ReportRevaluationVsRoom';
 import { ReportMostUsedFoods } from '../pages/Reports/ReportMostUsedFoods';
 import { ReportDietComparison } from '../pages/Reports/ReportDietComparison';
+import NutritionalInfoForm from '../pages/Nutritionist/ NutritionalField';
+
 
 // Componente temporal: cada *compañero* lo sustituye por su página real
 const Placeholder = ({ title }) => (
@@ -64,11 +66,15 @@ export function AppRoutes() {
             <Route path="/nutricionista/grupos/:id" element={<GroupDetails />} />
             <Route path="/nutricionista" element={<NutritionistHome />} />
             <Route path="/nutricionista/alimentos" element={<NutritionistFood />} />
-             <Route path="/nutricionista/alimentos/nuevo"element={<FoodForm />} />
-            <Route path="/nutricionista/alimentos/:id/editar"element={<FoodForm />} />
+            <Route path="/nutricionista/alimentos/nuevo" element={<FoodForm />} />
+            <Route path="/nutricionista/alimentos/:id/editar" element={<FoodForm />} />
             <Route path="/nutricionista/ficha-nutricional" element={<Placeholder title="Fichas Nutricionales" />} />
             <Route path="/nutricionista/menus" element={<NutritionistMenu />} />
             <Route path="/nutricionista/menus/nuevo" element={<Placeholder title="Crear Menú" />} />
+            <Route
+              path="/nutricionista/alimentos/:id/ficha"
+              element={<NutritionalInfoForm />}
+            />
             <Route path="/nutricionista/menus/:id" element={<MenuDetails />} />
             <Route path="/nutricionista/valoraciones" element={<Placeholder title="Gestión de Valoraciones" />} />
             <Route path="/nutricionista/solicitudes" element={<Placeholder title="Solicitudes de Pacientes" />} />

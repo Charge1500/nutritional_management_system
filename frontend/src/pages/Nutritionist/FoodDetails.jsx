@@ -1,13 +1,13 @@
 
 import { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 
 import { obtenerAlimentoPorId } from "../../services/foodService";
 
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { useAuth } from "../../hooks/useAuth";
-
+import { NutritionalInfoSections } from "../../components/nutritionist/NutritionalInfo";
 const TIPOS_PREPARACION = [
   { value: "entrante", label: "Entrante" },
   { value: "plato_fuerte", label: "Plato fuerte" },
@@ -52,6 +52,7 @@ export const FoodDetails = () => {
   const [food, setFood] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
+  const location = useLocation();
 
   // Carga el alimento desde el backend.
   useEffect(() => {
@@ -73,7 +74,7 @@ export const FoodDetails = () => {
     };
 
     cargarAlimento();
-  }, [id]);
+  }, [id, location.key]);
 
   // Estado de carga.
   if (cargando) {
@@ -136,6 +137,10 @@ export const FoodDetails = () => {
     navigate(`/nutricionista/alimentos/${food.id_alimento}/editar`);
   };
 
+  const handleEditarFicha = () => {
+  navigate(`/nutricionista/alimentos/${food.id_alimento}/ficha`);
+};
+
   // Estado del alimento.
   const estilosEstado = {
     aprobado: "bg-status-approved/10 text-status-approved",
@@ -165,22 +170,34 @@ export const FoodDetails = () => {
     <section className="mx-auto max-w-7xl space-y-6 pb-8">
 
       {/* Navegación y acciones */}
-      <div className="flex items-center justify-between gap-4">
-        <Button
-          variant="ghost"
-          onClick={() => navigate(-1)}
-          className="gap-2 px-2"
-        >
-          <span aria-hidden="true">←</span>
-          Volver a alimentos
-        </Button>
+     <div className="flex flex-wrap items-center justify-between gap-4">
+  <Button
+    variant="ghost"
+    onClick={() => navigate(-1)}
+    className="gap-2 px-2"
+  >
+    <span aria-hidden="true">←</span>
+    Volver a alimentos
+  </Button>
 
-        {puedeEditar && (
-          <Button variant="health" onClick={handleEditar}>
-            Editar alimento
-          </Button>
-        )}
-      </div>
+  {puedeEditar && (
+    <div className="flex flex-wrap gap-3">
+      <Button
+        variant="outline"
+        onClick={handleEditarFicha}
+      >
+        {food.ficha?.informacion_nutricional
+          ? "Editar ficha nutricional"
+          : "Agregar ficha nutricional"}
+      </Button>
+
+      <Button variant="health" onClick={handleEditar}>
+        Editar alimento
+      </Button>
+    </div>
+  )}
+</div>
+     
 
       {/* Encabezado principal */}
       <header className="rounded-2xl border border-gray-200 bg-surface p-6 shadow-soft sm:p-8">
@@ -357,28 +374,7 @@ export const FoodDetails = () => {
       </Card>
 
       {/* Ficha nutricional */}
-      <Card className="shadow-soft">
-        <SectionHeading
-          title="Ficha nutricional"
-          description="Información nutricional asociada al alimento."
-        />
-
-        {food.ficha?.informacion_nutricional ? (
-          <pre className="overflow-x-auto rounded-xl bg-background p-4 text-sm text-content">
-            {JSON.stringify(
-              food.ficha.informacion_nutricional,
-              null,
-              2
-            )}
-          </pre>
-        ) : (
-          <div className="rounded-xl border border-dashed border-gray-300 p-6 text-center">
-            <p className="text-sm text-content-muted">
-              No hay información nutricional disponible.
-            </p>
-          </div>
-        )}
-      </Card>
+     <NutritionalInfoSections ficha={food.ficha} />
 
       {/* Registro del alimento */}
       <Card className="shadow-soft">
