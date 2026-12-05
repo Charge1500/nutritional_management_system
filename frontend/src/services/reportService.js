@@ -13,6 +13,9 @@ import {
   coberturaDietaGrupo,
 } from '../data/mockData';
 
+import { obtenerTodasLasDietas } from './dietService';
+
+
 const SIMULATED_LATENCY_MS = 250; // retardo artificial para probar el estado "cargando"
 
 // Devuelve una copia de los datos tras un retardo, como haría una petición HTTP real.
@@ -67,7 +70,12 @@ const generatedMenus = menus.map((m) => {
 
 // Opciones del selector de dietas:
 export async function getDietOptions() {
-  return simulateRequest(reportDiets);
+  const dietas = await obtenerTodasLasDietas('guardado');
+
+  return dietas.map((dieta) => ({
+    id: String(dieta.id_dieta),
+    name: dieta.nombre_dieta,
+  }));
 }
 
 // Opciones del selector de revisores:
