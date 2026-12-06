@@ -4,29 +4,29 @@ import {
   menus,
   contenidoMenuAlimento,
   alimentos,
-   solicitudes, 
-  consumos,
+  solicitudes,
+  consumosPorAlimento,
   dietas,
-  inscripcionesPacienteDieta,
   valoraciones,
   usuarios,
 } from "../data/mockData";
+
 import { ROLES } from "../data/roles";
+import { api } from "./api";
 
-// Obtiene las dietas en las que está inscrito un paciente.
-export const obtenerDietasInscritas = (idPaciente) => {
-  // Buscamos las inscripciones del paciente.
-  const inscripciones = inscripcionesPacienteDieta.filter(
-    (inscripcion) => inscripcion.id_usuario === Number(idPaciente)
-  );
+// ============================================================
+// DIETAS DEL PACIENTE
+// ============================================================
 
-  // Obtenemos los datos completos de cada dieta.
-  return inscripciones
-    .map((inscripcion) =>
-      dietas.find((dieta) => dieta.id_dieta === inscripcion.id_dieta)
-    )
-    .filter(Boolean);
+// Obtiene las dietas inscritas del paciente desde el backend.
+export const obtenerDietasInscritas = async (idPaciente) => {
+  const { data } = await api.get(`/pacientes/${idPaciente}/dietas`);
+  return data;
 };
+
+// ============================================================
+// MENÚS ASIGNADOS
+// ============================================================
 
 // Obtiene los menús asignados a un paciente.
 // Enriquece cada asignación con el menú y la dieta correspondientes.
@@ -36,12 +36,10 @@ export const obtenerMenusAsignados = (idPaciente) => {
       (asignacion) => asignacion.id_usuario === Number(idPaciente)
     )
     .map((asignacion) => {
-      // Buscamos el menú asociado a la asignación.
       const menu = menus.find(
         (menu) => menu.id_menu === asignacion.id_menu
       );
 
-      // Buscamos la dieta a la que pertenece ese menú.
       const dieta = menu
         ? dietas.find((dieta) => dieta.id_dieta === menu.id_dieta)
         : null;
@@ -50,16 +48,17 @@ export const obtenerMenusAsignados = (idPaciente) => {
     });
 };
 
+// ============================================================
+// ALIMENTOS DE UN MENÚ
+// ============================================================
+
 // Obtiene los alimentos que componen un menú.
-// Enriquece cada alimento con la cantidad y unidad del menú.
+// Enriquece cada alimento con su cantidad y unidad.
 export const obtenerAlimentosDeMenu = (idMenu) => {
-  // Buscamos las relaciones del menú con sus alimentos.
   const relaciones = contenidoMenuAlimento.filter(
     (relacion) => relacion.id_menu === Number(idMenu)
   );
 
-  // Obtenemos los datos completos de cada alimento,
-  // agregando la cantidad y unidad indicadas en el menú.
   return relaciones
     .map((relacion) => {
       const alimento = alimentos.find(
@@ -77,48 +76,60 @@ export const obtenerAlimentosDeMenu = (idMenu) => {
     .filter(Boolean);
 };
 
-// Obtiene los consumos registrados por un paciente.
-// El mock guarda consumos por asignación (id_asignacion),
-// así que primero se obtienen las asignaciones del paciente.
+// ============================================================
+// CONSUMOS INDIVIDUALES POR ALIMENTO
+// ============================================================
+
+// Obtiene los consumos individuales registrados por un paciente.
+// Enriquece cada registro con su asignación, menú y alimento.
 export const obtenerConsumosDePaciente = (idPaciente) => {
-  // Buscamos las asignaciones del paciente.
-  const asignacionesPaciente = menusAsignados.filter(
-    (asignacion) => asignacion.id_usuario === Number(idPaciente)
+  const asignacionesPaciente = obtenerMenusAsignados(idPaciente);
+
+  const idsAsignaciones = new Set(
+    asignacionesPaciente.map(
+      (asignacion) => Number(asignacion.id_asignacion)
+    )
   );
 
-  // Obtenemos los ids de esas asignaciones.
-  const idsAsignaciones = asignacionesPaciente.map(
-    (asignacion) => asignacion.id_asignacion
-  );
-
-  // Filtramos los consumos que pertenecen a esas asignaciones.
-  return consumos
-    .filter((consumo) => idsAsignaciones.includes(consumo.id_asignacion))
+  return consumosPorAlimento
+    .filter((consumo) =>
+      idsAsignaciones.has(Number(consumo.id_menu_asignado))
+    )
     .map((consumo) => {
       const asignacion = asignacionesPaciente.find(
-        (asignacion) => asignacion.id_asignacion === consumo.id_asignacion
+        (a) =>
+          Number(a.id_asignacion) ===
+          Number(consumo.id_menu_asignado)
       );
 
-      const menu = asignacion
-        ? menus.find((menu) => menu.id_menu === asignacion.id_menu)
-        : null;
+      const alimento = alimentos.find(
+        (a) => a.id_alimento === Number(consumo.id_alimento)
+      );
 
-      return { ...consumo, asignacion, menu };
+      return {
+        ...consumo,
+        asignacion,
+        menu: asignacion?.menu || null,
+        alimento: alimento || null,
+      };
     })
     .sort(
-      (a, b) => new Date(b.fecha_consumo) - new Date(a.fecha_consumo)
+      (a, b) =>
+        new Date(b.fecha_hora) - new Date(a.fecha_hora)
     );
 };
 
+// ============================================================
+// VALORACIONES DEL PACIENTE
+// ============================================================
+
 // Obtiene las valoraciones recibidas por un paciente.
-// Enriquece cada valoración con el nutricionista que la emitió.
 export const obtenerValoracionesDePaciente = (idPaciente) => {
   return valoraciones
     .filter(
       (valoracion) => valoracion.id_usuario === Number(idPaciente)
     )
     .map((valoracion) => {
-      // Buscamos el nutricionista que emitió la valoración.
       const nutricionista = usuarios.find(
         (usuario) =>
           usuario.id_usuario === valoracion.id_usuario_nutricionista
@@ -127,80 +138,140 @@ export const obtenerValoracionesDePaciente = (idPaciente) => {
       return { ...valoracion, nutricionista };
     })
     .sort(
-      (a, b) => new Date(b.fecha_valoracion) - new Date(a.fecha_valoracion)
+      (a, b) =>
+        new Date(b.fecha_valoracion) -
+        new Date(a.fecha_valoracion)
     );
 };
 
-// Obtiene los nutricionistas disponibles para solicitar una revalorización.
-export const obtenerNutricionistas = () => {
-  return usuarios.filter((usuario) => usuario.rol === "nutricionista");
-};
-// Obtener todos los menus registrados.
+// ============================================================
+// NUTRICIONISTAS
+// ============================================================
 
+// Obtiene los nutricionistas disponibles.
+export const obtenerNutricionistas = () => {
+  return usuarios.filter(
+    (usuario) => usuario.rol === "nutricionista"
+  );
+};
+
+// ============================================================
+// CONSULTAS DE MENÚS
+// ============================================================
+
+// Obtiene todos los menús registrados.
 export const obtenerMenus = () => {
   return menus;
 };
 
-// Obtener un menú por su identificador.
+// Obtiene un menú por su identificador.
 export const obtenerMenuPorId = (idMenu) => {
   return menus.find(
     (menu) => menu.id_menu === Number(idMenu)
   );
 };
+
 // ============================================================
-// REGISTRO DE CONSUMO (paciente)
+// REGISTRO DE CONSUMO INDIVIDUAL
 // ============================================================
 
-// Registra el consumo de un menú asignado a un paciente.
-// Si ya existe un consumo para esa asignación, lo actualiza.
-// Si no existe, crea uno nuevo.
-// En ambos casos, actualiza el estado de la asignación.
-export const registrarConsumo = (idAsignacion, datos) => {
-  // Buscamos si ya hay un consumo registrado para esa asignación.
-  const consumoExistente = consumos.find(
-    (c) => c.id_asignacion === Number(idAsignacion)
-  );
+// Registra el resultado de consumo de un alimento concreto.
+//
+// Cada asignación y alimento tienen un registro actualizado.
+// Si ya existe, se modifica.
+// Si no existe, se crea uno nuevo.
+//
+// Resultados permitidos:
+// - aceptado
+// - rechazado
+export const registrarConsumo = (
+  idAsignacion,
+  idAlimento,
+  resultado
+) => {
+  const asignacionId = Number(idAsignacion);
+  const alimentoId = Number(idAlimento);
 
-  // Fecha actual en formato YYYY-MM-DD.
-  const hoy = new Date().toISOString().split("T")[0];
-
-  // Actualizamos el estado de la asignación SIEMPRE (exista o no el consumo).
+  // Validamos que exista la asignación.
   const asignacion = menusAsignados.find(
-    (a) => a.id_asignacion === Number(idAsignacion)
+    (a) => Number(a.id_asignacion) === asignacionId
   );
-  if (asignacion) {
-    asignacion.estado_asignacion = datos.estado_consumo;
+
+  if (!asignacion) {
+    throw new Error("No se encontró la asignación del menú.");
   }
 
+  // Validamos el resultado.
+  if (!["aceptado", "rechazado"].includes(resultado)) {
+    throw new Error("El resultado del consumo no es válido.");
+  }
+
+  // Comprobamos que el alimento pertenezca al menú asignado.
+  const alimentoIncluido = contenidoMenuAlimento.some(
+    (relacion) =>
+      relacion.id_menu === Number(asignacion.id_menu) &&
+      relacion.id_alimento === alimentoId
+  );
+
+  if (!alimentoIncluido) {
+    throw new Error(
+      "El alimento no pertenece al menú asignado."
+    );
+  }
+
+  // Fecha y hora del registro.
+  const fechaHora = new Date().toISOString();
+
+  // Buscamos un registro previo de ese alimento
+  // dentro de esa asignación.
+  const consumoExistente = consumosPorAlimento.find(
+    (consumo) =>
+      Number(consumo.id_menu_asignado) === asignacionId &&
+      Number(consumo.id_alimento) === alimentoId
+  );
+
   if (consumoExistente) {
-    // Actualizamos el consumo existente.
-    consumoExistente.estado_consumo = datos.estado_consumo;
-    consumoExistente.observaciones = datos.observaciones || null;
-    consumoExistente.fecha_consumo = hoy;
+    consumoExistente.resultado = resultado;
+    consumoExistente.fecha_hora = fechaHora;
+
     return consumoExistente;
   }
 
-  // Creamos un nuevo consumo.
+  // Generamos un identificador nuevo sin depender
+  // de que los identificadores anteriores sean consecutivos.
+  const nuevoId =
+    consumosPorAlimento.reduce(
+      (maximo, consumo) =>
+        Math.max(maximo, Number(consumo.id_consumo) || 0),
+      0
+    ) + 1;
+
+  // Creamos el nuevo registro.
   const nuevoConsumo = {
-    id_consumo: consumos.length + 1,
-    id_asignacion: Number(idAsignacion),
-    fecha_consumo: hoy,
-    estado_consumo: datos.estado_consumo,
-    observaciones: datos.observaciones || null,
+    id_consumo: nuevoId,
+    id_menu_asignado: asignacionId,
+    id_alimento: alimentoId,
+    fecha_hora: fechaHora,
+    resultado,
   };
-  consumos.push(nuevoConsumo);
+
+  consumosPorAlimento.push(nuevoConsumo);
 
   return nuevoConsumo;
 };
 
-// Obtener los menús pendientes de aprobación.
+// ============================================================
+// VALIDACIÓN DE MENÚS
+// ============================================================
+
+// Obtiene los menús pendientes de aprobación.
 export const obtenerMenusPendientes = () => {
   return menus.filter(
     (menu) => menu.estado_menu === "pendiente"
   );
 };
 
-// Validar un menú. Solo el jefe puede aprobarlo o rechazarlo.
+// Valida un menú. Solo el jefe puede aprobarlo o rechazarlo.
 export const validarMenu = (
   idMenu,
   estado,
@@ -229,6 +300,7 @@ export const validarMenu = (
   }
 
   menu.estado_menu = estado;
+
   menu.fecha_validacion = new Date()
     .toISOString()
     .slice(0, 10);
@@ -242,13 +314,17 @@ export const validarMenu = (
 };
 
 // ============================================================
-// SOLICITUDES (paciente)
+// SOLICITUDES DE REVALORIZACIÓN
 // ============================================================
 
 // Crea una solicitud de revalorización nutricional.
-// Valida que no haya otra solicitud pendiente al mismo nutricionista.
-export const crearSolicitud = (idUsuario, idNutricionista, descripcion) => {
-  // Verificamos que no haya una solicitud pendiente al mismo nutricionista.
+// Comprueba que no exista otra solicitud pendiente
+// para el mismo nutricionista.
+export const crearSolicitud = (
+  idUsuario,
+  idNutricionista,
+  descripcion
+) => {
   const solicitudExistente = solicitudes.find(
     (s) =>
       s.id_usuario === Number(idUsuario) &&
@@ -265,7 +341,6 @@ export const crearSolicitud = (idUsuario, idNutricionista, descripcion) => {
     };
   }
 
-  // Creamos la nueva solicitud.
   const nuevaSolicitud = {
     id_solicitud: solicitudes.length + 1,
     id_usuario: Number(idUsuario),
@@ -278,5 +353,9 @@ export const crearSolicitud = (idUsuario, idNutricionista, descripcion) => {
   };
 
   solicitudes.push(nuevaSolicitud);
-  return { solicitud: nuevaSolicitud, error: null };
+
+  return {
+    solicitud: nuevaSolicitud,
+    error: null,
+  };
 };
