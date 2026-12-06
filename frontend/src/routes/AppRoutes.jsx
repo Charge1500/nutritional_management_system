@@ -30,6 +30,9 @@ import { ReportTop10Rejection } from '../pages/Reports/ReportTop10Rejection';
 import { ReportRevaluationVsRoom } from '../pages/Reports/ReportRevaluationVsRoom';
 import { ReportMostUsedFoods } from '../pages/Reports/ReportMostUsedFoods';
 import { ReportDietComparison } from '../pages/Reports/ReportDietComparison';
+import { NutritionalInfoForm } from '../pages/Nutritionist/ NutritionalForm';
+
+
 
 // Componente temporal: cada *compañero* lo sustituye por su página real
 const Placeholder = ({ title }) => (
@@ -40,79 +43,84 @@ const Placeholder = ({ title }) => (
 );
 
 export function AppRoutes() {
-  return(
-  <Routes>
-    {/* Rutas públicas */}
-    <Route path="/login" element={<Login />} />
-    <Route path="/" element={<Navigate to="/login" replace />} />
+  return (
+    <Routes>
+      {/* Rutas públicas */}
+      <Route path="/login" element={<Login />} />
+      <Route path="/" element={<Navigate to="/login" replace />} />
 
-    {/* 1er nivel: exige sesión. 2do nivel: layout con navbar y sidebar. 3er nivel: exige el rol */}
-    <Route element={<ProtectedRoute />}>
-      <Route element={<DashboardLayout />}>
+      {/* 1er nivel: exige sesión. 2do nivel: layout con navbar y sidebar. 3er nivel: exige el rol */}
+      <Route element={<ProtectedRoute />}>
+        <Route element={<DashboardLayout />}>
 
-        {/*Rutas exclusivas para Pacientes*/}
-        <Route element={<ProtectedRoute allowedRoles={[ROLES.PACIENTE]} />}>
-          <Route path="/paciente" element={<PatientHome />} />
-          <Route path="/paciente/menus" element={<MisMenus />} />
-          <Route path="/paciente/consumo" element={<RegistroConsumo />} />
-          <Route path="/paciente/revaloracion" element={<SolicitarRevalorizacion />} /> 
-          <Route path="/paciente/valoraciones" element={<MisValoraciones />} />
+          {/*Rutas exclusivas para Pacientes*/}
+          <Route element={<ProtectedRoute allowedRoles={[ROLES.PACIENTE]} />}>
+            <Route path="/paciente" element={<PatientHome />} />
+            <Route path="/paciente/menus" element={<MisMenus />} />
+            <Route path="/paciente/consumo" element={<RegistroConsumo />} />
+            <Route path="/paciente/revaloracion" element={<SolicitarRevalorizacion />} />
+            <Route path="/paciente/valoraciones" element={<MisValoraciones />} />
+          </Route>
+
+          {/*Rutas exclusivas para Nutricionistas y Jefe de Nutrición*/}
+          <Route element={<ProtectedRoute allowedRoles={[ROLES.NUTRICIONISTA, ROLES.JEFE]} />}>
+            <Route path="/nutricionista/grupos/:id" element={<GroupDetails />} />
+            <Route path="/nutricionista" element={<NutritionistHome />} />
+            <Route path="/nutricionista/alimentos" element={<NutritionistFood />} />
+            <Route path="/nutricionista/alimentos/nuevo" element={<FoodForm />} />
+            <Route path="/nutricionista/alimentos/:id/editar" element={<FoodForm />} />
+            <Route path="/nutricionista/ficha-nutricional" element={<Placeholder title="Fichas Nutricionales" />} />
+            <Route path="/nutricionista/menus" element={<NutritionistMenu />} />
+            <Route path="/nutricionista/menus/nuevo" element={<Placeholder title="Crear Menú" />} />
+            <Route
+              path="/nutricionista/alimentos/:id/ficha"
+              element={<NutritionalInfoForm />}
+            />
+            <Route path="/nutricionista/menus/:id" element={<MenuDetails />} />
+            <Route path="/nutricionista/valoraciones" element={<Placeholder title="Gestión de Valoraciones" />} />
+            <Route path="/nutricionista/solicitudes" element={<Placeholder title="Solicitudes de Pacientes" />} />
+            <Route path="/nutricionista/dietas/:id" element={<DietDetails />} />
+            <Route path="/nutricionista/alimentos/:id" element={<FoodDetails />} />
+          </Route>
+
+          {/*Rutas exclusivas para Jefe de Nutrición*/}
+          <Route element={<ProtectedRoute allowedRoles={[ROLES.JEFE]} />}>
+            <Route path="/jefe" element={<NutritionistBossHome />} />
+
+            <Route path="/jefe/dietas" element={<Diets />} />
+            <Route path="/jefe/dietas/nueva" element={<DietForm />} />
+
+            <Route path="/jefe/grupos" element={<NutritionGroups />} />
+            <Route path="/jefe/grupos/nuevo" element={<GroupForm />} />
+          </Route>
+
+          {/*Rutas exclusivas para Admin*/}
+          <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
+            <Route path="/admin" element={<Placeholder title="Dashboard Admin" />} />
+            <Route path="/admin/usuarios" element={<Placeholder title="Gestión de Usuarios" />} />
+            <Route path="/admin/alimentos" element={<Placeholder title="Auditoría de Alimentos" />} />
+            <Route path="/admin/solicitudes" element={<Placeholder title="Auditoría de Solicitudes" />} />
+          </Route>
+
+          {/* Ruta compartida por varios roles */}
+          <Route element={<ProtectedRoute allowedRoles={[ROLES.NUTRICIONISTA, ROLES.JEFE, ROLES.ADMIN]} />}>
+            <Route path="/reportes" element={<ReportsHome />} />
+            <Route path="/reportes/menus-por-dieta" element={<ReportMenusByDiet />} />
+            <Route path="/reportes/menus-validados" element={<ReportValidatedMenus />} />
+            <Route path="/reportes/desempeno-calorico" element={<ReportPerformanceByCaloricLevel />} />
+            <Route path="/reportes/correlacion-calorica" element={<ReportCaloricCorrelation />} />
+            <Route path="/reportes/top-rechazo" element={<ReportTop10Rejection />} />
+            <Route path="/reportes/revalorizacion-vs-sala" element={<ReportRevaluationVsRoom />} />
+            <Route path="/reportes/alimentos-mas-utilizados" element={<ReportMostUsedFoods />} />
+            <Route path="/reportes/comparacion-dietas" element={<ReportDietComparison />} />
+          </Route>
+
         </Route>
-
-        {/*Rutas exclusivas para Nutricionistas y Jefe de Nutrición*/}
-        <Route element={<ProtectedRoute allowedRoles={[ROLES.NUTRICIONISTA, ROLES.JEFE]} />}>
-        <Route path="/nutricionista/grupos/:id"element={<GroupDetails />}/>
-          <Route path="/nutricionista" element={<NutritionistHome/>} />
-          <Route path="/nutricionista/alimentos" element={<NutritionistFood />} />
-          <Route path="/nutricionista/alimentos/nuevo" element={<FoodForm/>} />
-          <Route path="/nutricionista/ficha-nutricional" element={<Placeholder title="Fichas Nutricionales" />} />
-          <Route path="/nutricionista/menus" element={<NutritionistMenu />} />
-          <Route path="/nutricionista/menus/nuevo" element={<Placeholder title="Crear Menú" />} />
-           <Route path="/nutricionista/menus/:id" element={<MenuDetails />} />
-          <Route path="/nutricionista/valoraciones" element={<Placeholder title="Gestión de Valoraciones" />} />
-          <Route path="/nutricionista/solicitudes" element={<Placeholder title="Solicitudes de Pacientes" />} />
-          <Route path="/nutricionista/dietas/:id"element={<DietDetails/>}/>
-          <Route path="/nutricionista/alimentos/:id"element={<FoodDetails/>}/>
-        </Route>
-
-        {/*Rutas exclusivas para Jefe de Nutrición*/}
-       <Route element={<ProtectedRoute allowedRoles={[ROLES.JEFE]} />}>
-        <Route path="/jefe" element={<NutritionistBossHome />} />
-
-        <Route path="/jefe/dietas" element={<Diets />} />
-        <Route path="/jefe/dietas/nueva" element={<DietForm />} />
-
-        <Route path="/jefe/grupos" element={<NutritionGroups />} />
-        <Route path="/jefe/grupos/nuevo" element={<GroupForm />} />
       </Route>
 
-        {/*Rutas exclusivas para Admin*/}
-        <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
-          <Route path="/admin" element={<Placeholder title="Dashboard Admin" />} />
-          <Route path="/admin/usuarios" element={<Placeholder title="Gestión de Usuarios" />} />
-          <Route path="/admin/alimentos" element={<Placeholder title="Auditoría de Alimentos" />} />
-          <Route path="/admin/solicitudes" element={<Placeholder title="Auditoría de Solicitudes" />} />
-        </Route>
-
-        {/* Ruta compartida por varios roles */}
-        <Route element={<ProtectedRoute allowedRoles={[ROLES.NUTRICIONISTA, ROLES.JEFE, ROLES.ADMIN]} />}>
-          <Route path="/reportes" element={<ReportsHome />} />
-          <Route path="/reportes/menus-por-dieta" element={<ReportMenusByDiet />} />
-          <Route path="/reportes/menus-validados" element={<ReportValidatedMenus />} />
-          <Route path="/reportes/desempeno-calorico" element={<ReportPerformanceByCaloricLevel />} />
-          <Route path="/reportes/correlacion-calorica" element={<ReportCaloricCorrelation />} />
-          <Route path="/reportes/top-rechazo" element={<ReportTop10Rejection />} />
-          <Route path="/reportes/revalorizacion-vs-sala" element={<ReportRevaluationVsRoom />} />
-          <Route path="/reportes/alimentos-mas-utilizados" element={<ReportMostUsedFoods />} />
-          <Route path="/reportes/comparacion-dietas" element={<ReportDietComparison />} />
-        </Route>
-
-      </Route>
-    </Route>
-
-    {/* Cualquier URL desconocida vuelve al login (que reenvía al dashboard si hay sesión) */}
-    <Route path="*" element={<Navigate to="/login" replace />} />
-  </Routes>
-);
+      {/* Cualquier URL desconocida vuelve al login (que reenvía al dashboard si hay sesión) */}
+      <Route path="*" element={<Navigate to="/login" replace />} />
+    </Routes>
+  );
 }
 export default AppRoutes;

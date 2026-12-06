@@ -1,19 +1,23 @@
 
-import { useParams, useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 
-import {
-  obtenerAlimentoPorId,
-  obtenerIngredientesDeAlimento,
-} from "../../services/foodService";
+import { obtenerAlimentoPorId } from "../../services/foodService";
 
-import { obtenerUsuarioPorId } from "../../services/userService";
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { useAuth } from "../../hooks/useAuth";
+import { NutritionalInfoSections } from "../../components/nutritionist/NutritionalInfo";
+const TIPOS_PREPARACION = [
+  { value: "entrante", label: "Entrante" },
+  { value: "plato_fuerte", label: "Plato fuerte" },
+  { value: "bebida", label: "Bebida" },
+  { value: "postre", label: "Postre" },
+];
 
-// Muestra un dato individual con una etiqueta y su valor.
+// Muestra un dato individual con su etiqueta y valor.
 const InfoItem = ({ label, value }) => (
-  <div className="rounded-xl border border-gray-100 bg-gray-50 p-4">
+  <div className="rounded-xl border border-gray-200 bg-background p-4">
     <p className="text-xs font-medium uppercase tracking-wide text-content-muted">
       {label}
     </p>
@@ -24,7 +28,7 @@ const InfoItem = ({ label, value }) => (
   </div>
 );
 
-// Título reutilizable para las distintas secciones.
+// Título reutilizable para las secciones.
 const SectionHeading = ({ title, description }) => (
   <div className="mb-5">
     <h2 className="text-lg font-bold tracking-tight text-content">
@@ -45,19 +49,51 @@ export const FoodDetails = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  // Buscamos el alimento por su identificador.
-  const food = obtenerAlimentoPorId(Number(id));
+  const [food, setFood] = useState(null);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
+  const location = useLocation();
 
-  // Comprobamos primero que el alimento exista.
-  if (!food) {
+  // Carga el alimento desde el backend.
+  useEffect(() => {
+    const cargarAlimento = async () => {
+      try {
+        setCargando(true);
+        setError("");
+
+        const data = await obtenerAlimentoPorId(Number(id));
+
+        setFood(data);
+      } catch (error) {
+        console.error("Error al cargar el alimento:", error);
+        setError("No se pudo cargar el alimento.");
+        setFood(null);
+      } finally {
+        setCargando(false);
+      }
+    };
+
+    cargarAlimento();
+  }, [id, location.key]);
+
+  // Estado de carga.
+  if (cargando) {
+    return (
+      <section className="mx-auto max-w-7xl py-12 text-center">
+        <p className="text-sm text-content-muted">
+          Cargando información del alimento...
+        </p>
+      </section>
+    );
+  }
+
+  // Alimento inexistente o error en la petición.
+  if (error || !food) {
     return (
       <section className="mx-auto max-w-3xl py-8">
-        <Card className="border border-gray-200 py-12 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-gray-100">
-            <span
-              className="text-2xl font-semibold text-gray-500"
-              aria-hidden="true"
-            >
+        <Card className="py-12 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-food-50">
+            <span className="text-2xl font-semibold text-food-600">
               !
             </span>
           </div>
@@ -67,15 +103,11 @@ export const FoodDetails = () => {
           </h1>
 
           <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-content-muted">
-            No se encontró el alimento solicitado. Comprueba el
-            identificador o regresa al catálogo.
+            {error || "No se encontró el alimento solicitado."}
           </p>
 
           <div className="mt-6">
-            <Button
-              variant="outline"
-              onClick={() => navigate(-1)}
-            >
+            <Button variant="outline" onClick={() => navigate(-1)}>
               Volver
             </Button>
           </div>
@@ -84,113 +116,117 @@ export const FoodDetails = () => {
     );
   }
 
-  // Obtenemos los datos relacionados con el alimento.
-  const grupos = food.grupo;
+  // Datos relacionados recibidos directamente del backend.
+  const grupo = food.grupo;
+  const ingredientes = food.ingredientes ?? [];
+  console.log(ingredientes)
+  const creador = food.creador;
 
-  const ingredientes =
-    food.tipo_alimento === "compuesto"
-      ? obtenerIngredientesDeAlimento(food.id_alimento)
-      : [];
+  const nombreNutricionista = creador?.nombre ?? "Usuario no disponible";
 
-  const nutricionista = obtenerUsuarioPorId(
-    food.id_usuario_creador
-  );
-
-  // El creador y el jefe de nutrición pueden editar el alimento.
+  // El creador y el jefe de nutrición pueden editar.
   const puedeEditar =
     Boolean(user) &&
     (
-      user.id_usuario === food.id_usuario_creador ||
+      user.id_usuario === food.id_creador ||
       user.rol === "jefe"
     );
 
   // Navega al formulario en modo edición.
   const handleEditar = () => {
-    navigate(
-      `/nutricionista/alimentos/nuevo?id=${food.id_alimento}`
-    );
+    navigate(`/nutricionista/alimentos/${food.id_alimento}/editar`);
   };
 
-  // Colores según el estado de aprobación.
+  const handleEditarFicha = () => {
+  navigate(`/nutricionista/alimentos/${food.id_alimento}/ficha`);
+};
+
+  // Estado del alimento.
   const estilosEstado = {
-    aprobado: "bg-green-100 text-green-800 ring-green-200",
-    pendiente: "bg-amber-100 text-amber-800 ring-amber-200",
-    rechazado: "bg-red-100 text-red-800 ring-red-200",
-    borrador: "bg-gray-100 text-gray-700 ring-gray-200",
-    guardado: "bg-green-100 text-green-800 ring-green-200",
+    aprobado: "bg-status-approved/10 text-status-approved",
+    pendiente: "bg-status-pending/10 text-status-pending",
+    rechazado: "bg-status-rejected/10 text-status-rejected",
+    borrador: "bg-status-draft/10 text-status-draft",
+    guardado: "bg-health-50 text-health-700",
   };
+
+  const estado = food.estado ?? "Sin estado";
 
   const estiloEstado =
-    estilosEstado[food.estado_alimento] ??
-    "bg-gray-100 text-gray-700 ring-gray-200";
+    estilosEstado[food.estado] ?? "bg-gray-100 text-gray-700";
 
-  const estadoFormateado = food.estado_alimento
-    ? food.estado_alimento.charAt(0).toUpperCase() +
-      food.estado_alimento.slice(1)
-    : "Sin estado";
+  const estadoFormateado =
+    estado.charAt(0).toUpperCase() + estado.slice(1);
 
-  // Evitamos mostrar valores vacíos en la información general.
   const tipoAlimento =
     food.tipo_alimento === "compuesto" ? "Compuesto" : "Simple";
 
-  const nombreNutricionista = [
-    nutricionista?.nombre,
-    nutricionista?.apellidos,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  // Fecha de creación.
+  const fechaCreacion = food.fecha_creacion
+    ? new Date(food.fecha_creacion).toLocaleDateString()
+    : "No disponible";
 
   return (
     <section className="mx-auto max-w-7xl space-y-6 pb-8">
-      {/* Navegación y acción principal */}
-      <div className="flex items-center justify-between gap-4">
-        <Button
-          variant="ghost"
-          onClick={() => navigate(-1)}
-          className="gap-2 px-2"
-        >
-          <span aria-hidden="true">←</span>
-          Volver a alimentos
-        </Button>
 
-        {puedeEditar && (
-          <Button variant="health" onClick={handleEditar}>
-            Editar alimento
-          </Button>
-        )}
-      </div>
+      {/* Navegación y acciones */}
+     <div className="flex flex-wrap items-center justify-between gap-4">
+  <Button
+    variant="ghost"
+    onClick={() => navigate(-1)}
+    className="gap-2 px-2"
+  >
+    <span aria-hidden="true">←</span>
+    Volver a alimentos
+  </Button>
+
+  {puedeEditar && (
+    <div className="flex flex-wrap gap-3">
+      <Button
+        variant="outline"
+        onClick={handleEditarFicha}
+      >
+        {food.ficha?.informacion_nutricional
+          ? "Editar ficha nutricional"
+          : "Agregar ficha nutricional"}
+      </Button>
+
+      <Button variant="health" onClick={handleEditar}>
+        Editar alimento
+      </Button>
+    </div>
+  )}
+</div>
+     
 
       {/* Encabezado principal */}
-      <header className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
+      <header className="rounded-2xl border border-gray-200 bg-surface p-6 shadow-soft sm:p-8">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+
           <div className="min-w-0 space-y-3">
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-health-600">
+            <p className="text-xs font-bold uppercase tracking-wide text-health-600">
               Catálogo de alimentos / Detalles
             </p>
 
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="break-words text-2xl font-bold tracking-tight text-health-700 sm:text-3xl">
+              <h1 className="break-words text-2xl font-bold tracking-tight text-content sm:text-3xl">
                 {food.nombre_alimento}
               </h1>
 
               <span
-                className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset ${estiloEstado}`}
+                className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${estiloEstado}`}
               >
-                <span
-                  className="mr-2 h-1.5 w-1.5 rounded-full bg-current"
-                  aria-hidden="true"
-                />
                 {estadoFormateado}
               </span>
             </div>
 
             <p className="text-sm leading-6 text-content-muted">
               Consulta las características, los grupos nutricionales
-              y la información de validación de este alimento.
+              y la información de registro de este alimento.
             </p>
           </div>
 
-          <div className="shrink-0 rounded-xl border border-gray-100 bg-gray-50 px-5 py-4 sm:min-w-32">
+          <div className="shrink-0 rounded-xl border border-gray-200 bg-background px-5 py-4 sm:min-w-32">
             <p className="text-xs font-medium text-content-muted">
               Identificador
             </p>
@@ -199,17 +235,19 @@ export const FoodDetails = () => {
               #{food.id_alimento}
             </p>
           </div>
+
         </div>
       </header>
 
       {/* Información general */}
-      <Card className="border border-gray-200 shadow-sm">
+      <Card className="shadow-soft">
         <SectionHeading
           title="Información general"
           description="Características principales del alimento registrado."
         />
 
         <div className="grid grid-cols-1 gap-4 border-t border-gray-100 pt-5 sm:grid-cols-2 lg:grid-cols-4">
+
           <InfoItem
             label="Tipo de alimento"
             value={tipoAlimento}
@@ -217,7 +255,9 @@ export const FoodDetails = () => {
 
           <InfoItem
             label="Preparación"
-            value={food.tipo_preparacion || "No especificada"}
+            value={TIPOS_PREPARACION.find(
+              (tipo) => tipo.value === food.tipo_preparacion
+            )?.label ?? food.tipo_preparacion}
           />
 
           <InfoItem
@@ -226,18 +266,19 @@ export const FoodDetails = () => {
           />
 
           <InfoItem
-            label="Identificador"
-            value={`#${food.id_alimento}`}
+            label="Fecha de creación"
+            value={fechaCreacion}
           />
+
         </div>
       </Card>
 
-      {/* Ingredientes de los alimentos compuestos */}
+      {/* Ingredientes de alimentos compuestos */}
       {food.tipo_alimento === "compuesto" && (
-        <Card className="border border-gray-200 shadow-sm">
+        <Card className="shadow-soft">
           <SectionHeading
             title="Ingredientes"
-            description="Alimentos que componen este plato y las cantidades utilizadas."
+            description="Alimentos que componen este plato y sus cantidades."
           />
 
           {ingredientes.length === 0 ? (
@@ -254,16 +295,18 @@ export const FoodDetails = () => {
             <div className="overflow-hidden rounded-xl border border-gray-200">
               {ingredientes.map((ingrediente, index) => (
                 <div
-                  key={ingrediente.id_alimento_ingrediente}
-                  className={`flex items-center justify-between gap-4 p-4 ${
-                    index !== ingredientes.length - 1
-                      ? "border-b border-gray-100"
-                      : ""
-                  }`}
+                  key={
+                    ingrediente.id_alimento_ingrediente ??
+                    ingrediente.id_alimento
+                  }
+                  className={`flex items-center justify-between gap-4 p-4 ${index !== ingredientes.length - 1
+                    ? "border-b border-gray-100"
+                    : ""
+                    }`}
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-green-50 text-health-700">
-                      <span aria-hidden="true">◈</span>
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-health-50 text-health-700">
+                      ◈
                     </div>
 
                     <h3 className="break-words font-medium text-content">
@@ -271,7 +314,7 @@ export const FoodDetails = () => {
                     </h3>
                   </div>
 
-                  <span className="shrink-0 rounded-lg bg-gray-50 px-3 py-2 text-sm font-semibold text-content">
+                  <span className="shrink-0 rounded-lg bg-background px-3 py-2 text-sm font-semibold text-content">
                     {ingrediente.cantidad} {ingrediente.unidad_medida}
                   </span>
                 </div>
@@ -281,118 +324,69 @@ export const FoodDetails = () => {
         </Card>
       )}
 
-      {/* Grupos nutricionales */}
-      <Card className="border border-gray-200 shadow-sm">
+      {/* Grupo nutricional */}
+      <Card className="shadow-soft">
         <SectionHeading
-          title="Grupos nutricionales"
-          description="Clasificación nutricional asociada a este alimento."
+          title="Grupo nutricional"
+          description="Grupo al que pertenece este alimento."
         />
 
-        {grupos.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-gray-300 px-5 py-8 text-center">
-            <p className="font-medium text-content">
-              Sin grupos nutricionales
-            </p>
+        {grupo ? (
+          <div className="flex flex-col gap-4 rounded-xl border border-gray-200 bg-background p-5 sm:flex-row sm:items-center sm:justify-between">
 
-            <p className="mt-1 text-sm text-content-muted">
-              Todavía no hay grupos asociados a este alimento.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {grupos.map((grupo) => (
-              <article
-                key={grupo.id_grupo}
-                className="rounded-xl border border-gray-200 p-5 transition-colors hover:border-health-500"
-              >
-                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-green-50 text-health-700">
-                  <span className="text-lg" aria-hidden="true">
-                    ◈
-                  </span>
-                </div>
+            <div className="flex min-w-0 items-center gap-4">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-health-50 text-health-700">
+                <span className="text-xl" aria-hidden="true">
+                  ◈
+                </span>
+              </div>
 
+              <div className="min-w-0">
                 <h3 className="font-semibold text-content">
                   {grupo.nombre_grupo}
                 </h3>
 
-                <p className="mt-2 text-sm leading-6 text-content-muted">
-                  {grupo.descripcion || "Sin descripción disponible."}
+                <p className="mt-1 text-sm text-content-muted">
+                  Grupo nutricional #{grupo.id_grupo_nutricional}
                 </p>
-              </article>
-            ))}
+              </div>
+            </div>
+
+            <Button
+              variant="outline"
+              onClick={() =>
+                navigate(
+                  `/nutricionista/grupos/${grupo.id_grupo_nutricional}`
+                )
+              }
+            >
+              Ver detalles
+            </Button>
+
+          </div>
+        ) : (
+          <div className="rounded-xl border border-dashed border-gray-300 p-6 text-center">
+            <p className="text-sm text-content-muted">
+              Este alimento no tiene un grupo nutricional asociado.
+            </p>
           </div>
         )}
       </Card>
 
-      {/* Validación del alimento */}
-      <Card className="border border-gray-200 shadow-sm">
-        <SectionHeading
-          title="Validación del alimento"
-          description="Estado de la revisión realizada por el jefe de nutrición."
-        />
+      {/* Ficha nutricional */}
+     <NutritionalInfoSections ficha={food.ficha} />
 
-        <div className="grid grid-cols-1 gap-4 border-t border-gray-100 pt-5 sm:grid-cols-2 lg:grid-cols-3">
-          <InfoItem
-            label="Estado actual"
-            value={estadoFormateado}
-          />
-
-          <InfoItem
-            label="Resultado de validación"
-            value={food.resultado_val_alimento ?? "Sin validar"}
-          />
-
-          <InfoItem
-            label="Fecha de validación"
-            value={food.fecha_validacion_alimento ?? "Pendiente"}
-          />
-        </div>
-
-        {/* Observaciones del jefe de nutrición */}
-        <div className="mt-5">
-          {food.observaciones?.trim() ? (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-5">
-              <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-800">
-                  <span
-                    className="text-lg font-bold"
-                    aria-hidden="true"
-                  >
-                    !
-                  </span>
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <h3 className="font-semibold text-amber-900">
-                    Observaciones del jefe de nutrición
-                  </h3>
-
-                  <p className="mt-2 whitespace-pre-line break-words text-sm leading-6 text-amber-900">
-                    {food.observaciones}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-xl border border-dashed border-gray-200 p-4">
-              <p className="text-sm text-content-muted">
-                No hay observaciones registradas para este alimento.
-              </p>
-            </div>
-          )}
-        </div>
-      </Card>
-
-      {/* Registro y autoría */}
-      <Card className="border border-gray-200 shadow-sm">
+      {/* Registro del alimento */}
+      <Card className="shadow-soft">
         <SectionHeading
           title="Registro del alimento"
-          description="Información sobre el profesional que creó el registro."
+          description="Información del profesional que creó el registro."
         />
 
-        <div className="flex items-center gap-4 rounded-xl border border-gray-100 bg-gray-50 p-5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-green-100 font-bold text-health-700">
-            {nutricionista?.nombre?.charAt(0)?.toUpperCase() ?? "N"}
+        <div className="flex items-center gap-4 rounded-xl border border-gray-200 bg-background p-5">
+
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-health-100 font-bold text-health-700">
+            {creador?.nombre?.charAt(0)?.toUpperCase() ?? "N"}
           </div>
 
           <div className="min-w-0">
@@ -401,15 +395,17 @@ export const FoodDetails = () => {
             </p>
 
             <p className="mt-1 break-words font-semibold text-content">
-              {nombreNutricionista || "Usuario no disponible"}
+              {nombreNutricionista}
             </p>
 
             <p className="mt-1 text-sm text-content-muted">
-              ID de usuario: {food.id_usuario_creador ?? "—"}
+              ID de usuario: {food.id_creador ?? "—"}
             </p>
           </div>
+
         </div>
       </Card>
+
     </section>
   );
 };
