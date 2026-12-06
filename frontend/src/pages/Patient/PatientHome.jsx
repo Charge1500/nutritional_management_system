@@ -101,7 +101,7 @@ export const PatientHome = () => {
           </h1>
 
           <p className="mt-2 text-sm text-content-muted sm:text-base">
-            {user.correo}
+            {user.email}
           </p>
         </div>
 
