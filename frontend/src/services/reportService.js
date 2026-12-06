@@ -3,6 +3,7 @@ import {
   usuarios,
   menus,
   consumos,
+  consumosPorAlimento,
   menusAsignados,
   contenidoMenuAlimento,
   alimentos,
@@ -135,53 +136,128 @@ export function getPredominantCaloricLevel(menu) {
   return Object.entries(levelCount).sort((a, b) => b[1] - a[1])[0][0];
 }
 
+
 // Reporte 4: desempeño por nivel calórico.
+// Cada registro corresponde al consumo individual de un alimento.
 export async function getPerformanceByCaloricLevel() {
   const byLevel = {};
 
-  consumos.forEach((consumption) => {
-    const assignment = menusAsignados.find(
-      (a) => a.id_asignacion === consumption.id_asignacion
-    );
-    if (!assignment) return;
+  // Índice de asignaciones para localizar al paciente.
+  const assignmentById = new Map(
+    menusAsignados.map((assignment) => [
+      Number(assignment.id_asignacion),
+      assignment,
+    ])
+  );
 
-    const menu = menus.find((m) => m.id_menu === assignment.id_menu);
-    if (!menu) return;
+  // Índice de alimentos para consultar su nivel calórico.
+  const foodById = new Map(
+    alimentos.map((food) => [
+      Number(food.id_alimento),
+      food,
+    ])
+  );
 
-    // Usa el helper compartido
-    const predominantLevel = getPredominantCaloricLevel(menu);
-    if (!predominantLevel) return;
+  // Conservamos la primera valoración disponible de cada paciente,
+  // siguiendo el comportamiento de la implementación anterior.
+  const scoreByPatient = new Map();
 
-    if (!byLevel[predominantLevel]) {
-      byLevel[predominantLevel] = {
-        level: predominantLevel,
-        totalConsumptions: 0,
-        acceptedConsumptions: 0,
-        scores: [],
-      };
+  valoraciones.forEach((valuation) => {
+    const patientId = Number(valuation.id_usuario);
+    const score = Number(valuation.puntuacion);
+
+    if (
+      valuation.puntuacion == null ||
+      !Number.isFinite(score)
+    ) {
+      return;
     }
 
-    byLevel[predominantLevel].totalConsumptions += 1;
-    if (consumption.estado_consumo === 'consumido') {
-      byLevel[predominantLevel].acceptedConsumptions += 1;
-    }
-
-    const patientScore = valoraciones.find(
-      (v) => v.id_usuario === assignment.id_usuario
-    );
-    if (patientScore && patientScore.puntuacion != null) {
-      byLevel[predominantLevel].scores.push(patientScore.puntuacion);
+    if (!scoreByPatient.has(patientId)) {
+      scoreByPatient.set(patientId, score);
     }
   });
 
+  // Procesamos cada consumo individual.
+  consumosPorAlimento.forEach((consumption) => {
+    // Solo consideramos resultados válidos.
+    if (
+      !["aceptado", "rechazado"].includes(
+        consumption.resultado
+      )
+    ) {
+      return;
+    }
+
+    // Recuperamos la asignación.
+    const assignment = assignmentById.get(
+      Number(consumption.id_menu_asignado)
+    );
+
+    if (!assignment) return;
+
+    // Recuperamos el alimento consumido.
+    const food = foodById.get(
+      Number(consumption.id_alimento)
+    );
+
+    if (!food) return;
+
+    // El nivel se obtiene directamente del alimento.
+    const level = food.nivel_calorico;
+
+    if (!["bajo", "medio", "alto"].includes(level)) {
+      return;
+    }
+
+    // Inicializamos la agrupación cuando sea necesario.
+    if (!byLevel[level]) {
+      byLevel[level] = {
+        level,
+        totalConsumptions: 0,
+        acceptedConsumptions: 0,
+        scores: [],
+        patientsWithScore: new Set(),
+      };
+    }
+
+    const group = byLevel[level];
+
+    // Contabilizamos el consumo individual.
+    group.totalConsumptions += 1;
+
+    if (consumption.resultado === "aceptado") {
+      group.acceptedConsumptions += 1;
+    }
+
+    // Incorporamos la puntuación del paciente una sola vez
+    // por nivel calórico, evitando duplicarla por cada alimento.
+    const patientId = Number(assignment.id_usuario);
+
+    if (!group.patientsWithScore.has(patientId)) {
+      const score = scoreByPatient.get(patientId);
+
+      if (score !== undefined) {
+        group.scores.push(score);
+        group.patientsWithScore.add(patientId);
+      }
+    }
+  });
+
+  // Construimos las filas con el formato que espera ReportTable.
   const rows = Object.values(byLevel).map((item) => {
     const acceptanceRate =
       item.totalConsumptions > 0
-        ? (item.acceptedConsumptions / item.totalConsumptions) * 100
+        ? (item.acceptedConsumptions /
+            item.totalConsumptions) * 100
         : 0;
+
     const averageScore =
       item.scores.length > 0
-        ? item.scores.reduce((sum, s) => sum + s, 0) / item.scores.length
+        ? item.scores.reduce(
+            (sum, score) => sum + score,
+            0
+          ) / item.scores.length
         : null;
 
     return {
@@ -190,12 +266,16 @@ export async function getPerformanceByCaloricLevel() {
       totalConsumptions: item.totalConsumptions,
       acceptedConsumptions: item.acceptedConsumptions,
       acceptanceRate: Number(acceptanceRate.toFixed(1)),
-      averageScore: averageScore != null ? Number(averageScore.toFixed(1)) : '—',
+      averageScore:
+        averageScore != null
+          ? Number(averageScore.toFixed(1))
+          : "—",
     };
   });
 
   return simulateRequest(rows);
 }
+
 // ============================================================
 // Reporte 6.1 — Correlación de nivel calórico vs. resultado
 // nutricional por dieta (RF-23 / RI-06)
@@ -326,50 +406,16 @@ export async function getCaloricCorrelationByDiet() {
 
   return simulateRequest(rows);
 }
-// ============================================================
-// Reporte 6.2 — Top 10 alimentos con mayor tasa de rechazo
-// ============================================================
 
-// Minimum valid appearances for a food to be eligible for the ranking.
-// Set to 1 so the mock produces results; raise it in production.
+ // ============================================================
+ // Reporte 6.2 — Top 10 alimentos con mayor tasa de rechazo
+ // ============================================================
+
 export const MIN_APPEARANCES_TOP_REJECTION = 1;
 
-// Data-sanitizing filters. Boss rejection does NOT affect the rate;
-// these filters only discard inconsistent rows (a rejected menu
-// should never have been assigned).
+// Conservamos los filtros originales del reporte.
 const ONLY_APPROVED_MENUS_62 = true;
 const ONLY_ACTIVE_ASSIGNMENTS_62 = true;
-
-// Index consumptions by assignment. If several exist for the same
-// assignment, the most recent one wins (tie-break by id_consumo).
-const consumptionByAssignment = (() => {
-  const map = new Map();
-  for (const c of consumos) {
-    const prev = map.get(c.id_asignacion);
-    if (
-      !prev ||
-      c.fecha_consumo > prev.fecha_consumo ||
-      (c.fecha_consumo === prev.fecha_consumo && c.id_consumo > prev.id_consumo)
-    ) {
-      map.set(c.id_asignacion, c);
-    }
-  }
-  return map;
-})();
-
-// Classify an assignment's outcome from the patient consumption:
-// - accepted: consumido
-// - rejected: parcial, or no consumption record (denominator = assignments)
-// - excluded: pendiente (counts neither in numerator nor denominator)
-const classifyAssignment = (consumption) => {
-  if (!consumption) return 'rejected';
-  switch (consumption.estado_consumo) {
-    case 'consumido': return 'accepted';
-    case 'parcial': return 'rejected';
-    case 'pendiente': return 'excluded';
-    default: return 'excluded';
-  }
-};
 
 const getUserFullName = (id) => {
   const u = usuarios.find((x) => x.id_usuario === id);
@@ -381,191 +427,606 @@ const getDietName = (id) => {
   return d ? d.nombre_dieta : `Dieta ${id}`;
 };
 
-
 export async function getTop10FoodsByRejectionRate() {
-  // Global accumulation: id_alimento -> aggregate
-  const globalAgg = new Map();
-  // Per (food, diet) accumulation to pick the associated diet
-  const byFoodDiet = new Map();
 
-  for (const assignment of menusAsignados) {
-    if (ONLY_ACTIVE_ASSIGNMENTS_62 && assignment.estado_asignacion !== 'activo') continue;
+  // Índice de asignaciones.
+  const assignmentById = new Map(
+    menusAsignados.map((assignment) => [
+      Number(assignment.id_asignacion),
+      assignment,
+    ])
+  );
 
-    const menu = menus.find((m) => m.id_menu === assignment.id_menu);
-    if (!menu) continue;
-    if (ONLY_APPROVED_MENUS_62 && menu.estado_menu !== 'aprobado') continue;
+  // Índice de alimentos.
+  const foodById = new Map(
+    alimentos.map((food) => [
+      Number(food.id_alimento),
+      food,
+    ])
+  );
 
-    const outcome = classifyAssignment(consumptionByAssignment.get(assignment.id_asignacion));
-    if (outcome === 'excluded') continue; // pendiente does not participate
-    const isRejected = outcome === 'rejected';
+  // Si existen varios registros para una misma combinación
+  // asignación-alimento, conservamos el más reciente.
+  const latestConsumptionByFood = new Map();
 
-    const items = contenidoMenuAlimento.filter((c) => c.id_menu === menu.id_menu);
+  for (const consumption of consumosPorAlimento) {
 
-    for (const item of items) {
-      const food = alimentos.find((a) => a.id_alimento === item.id_alimento);
-      if (!food) continue;
+    if (
+      !["aceptado", "rechazado"].includes(
+        consumption.resultado
+      )
+    ) {
+      continue;
+    }
 
-      if (!globalAgg.has(food.id_alimento)) {
-        globalAgg.set(food.id_alimento, {
-          id: food.id_alimento,
-          id_alimento: food.id_alimento,
-          nombre_alimento: food.nombre_alimento,
-          nivel_calorico: food.nivel_calorico,
-          nutricionista_creador: getUserFullName(food.id_usuario_creador),
-          appearances: 0,
-          rejections: 0,
-        });
-      }
-      const foodAgg = globalAgg.get(food.id_alimento);
-      foodAgg.appearances += 1;
-      if (isRejected) foodAgg.rejections += 1;
+    const key =
+      `${Number(consumption.id_menu_asignado)}::` +
+      `${Number(consumption.id_alimento)}`;
 
-      const dietKey = `${food.id_alimento}::${menu.id_dieta}`;
-      if (!byFoodDiet.has(dietKey)) {
-        byFoodDiet.set(dietKey, {
-          id_alimento: food.id_alimento,
-          id_dieta: menu.id_dieta,
-          appearances: 0,
-          rejections: 0,
-        });
-      }
-      const dietAgg = byFoodDiet.get(dietKey);
-      dietAgg.appearances += 1;
-      if (isRejected) dietAgg.rejections += 1;
+    const previous = latestConsumptionByFood.get(key);
+
+    if (
+      !previous ||
+      consumption.fecha_hora > previous.fecha_hora ||
+      (
+        consumption.fecha_hora === previous.fecha_hora &&
+        Number(consumption.id_consumo) >
+          Number(previous.id_consumo)
+      )
+    ) {
+      latestConsumptionByFood.set(key, consumption);
     }
   }
 
-  const rows = [];
-  for (const foodAgg of globalAgg.values()) {
-    if (foodAgg.appearances < MIN_APPEARANCES_TOP_REJECTION) continue;
+  // Acumuladores globales por alimento.
+  const globalAgg = new Map();
 
-    const rejectionRate = Number(
-      ((foodAgg.rejections / foodAgg.appearances) * 100).toFixed(2)
+  // Acumuladores por combinación alimento-dieta.
+  const byFoodDiet = new Map();
+
+  // Procesamos los consumos individuales.
+  for (const consumption of latestConsumptionByFood.values()) {
+
+    // Recuperamos la asignación.
+    const assignment = assignmentById.get(
+      Number(consumption.id_menu_asignado)
     );
 
+    if (!assignment) continue;
+
+    // Solo asignaciones activas.
+    if (
+      ONLY_ACTIVE_ASSIGNMENTS_62 &&
+      assignment.estado_asignacion !== "activo"
+    ) {
+      continue;
+    }
+
+    // Recuperamos el menú.
+    const menu = menus.find(
+      (m) => Number(m.id_menu) === Number(assignment.id_menu)
+    );
+
+    if (!menu) continue;
+
+    // Solo menús aprobados.
+    if (
+      ONLY_APPROVED_MENUS_62 &&
+      menu.estado_menu !== "aprobado"
+    ) {
+      continue;
+    }
+
+    // Recuperamos el alimento.
+    const food = foodById.get(
+      Number(consumption.id_alimento)
+    );
+
+    if (!food) continue;
+
+    // Comprobamos que el alimento realmente pertenezca al menú.
+    const belongsToMenu = contenidoMenuAlimento.some(
+      (item) =>
+        Number(item.id_menu) === Number(menu.id_menu) &&
+        Number(item.id_alimento) === Number(food.id_alimento)
+    );
+
+    if (!belongsToMenu) continue;
+
+    const isRejected = consumption.resultado === "rechazado";
+
+    // --------------------------------------------------------
+    // ACUMULACIÓN GLOBAL POR ALIMENTO
+    // --------------------------------------------------------
+
+    if (!globalAgg.has(food.id_alimento)) {
+      globalAgg.set(food.id_alimento, {
+        id: food.id_alimento,
+        id_alimento: food.id_alimento,
+        nombre_alimento: food.nombre_alimento,
+        nivel_calorico: food.nivel_calorico,
+        nutricionista_creador: getUserFullName(
+          food.id_usuario_creador
+        ),
+        appearances: 0,
+        rejections: 0,
+      });
+    }
+
+    const foodAgg = globalAgg.get(food.id_alimento);
+
+    foodAgg.appearances += 1;
+
+    if (isRejected) {
+      foodAgg.rejections += 1;
+    }
+
+    // --------------------------------------------------------
+    // ACUMULACIÓN POR ALIMENTO Y DIETA
+    // --------------------------------------------------------
+
+    const dietKey =
+      `${food.id_alimento}::${menu.id_dieta}`;
+
+    if (!byFoodDiet.has(dietKey)) {
+      byFoodDiet.set(dietKey, {
+        id_alimento: food.id_alimento,
+        id_dieta: menu.id_dieta,
+        appearances: 0,
+        rejections: 0,
+      });
+    }
+
+    const dietAgg = byFoodDiet.get(dietKey);
+
+    dietAgg.appearances += 1;
+
+    if (isRejected) {
+      dietAgg.rejections += 1;
+    }
+  }
+
+  // ----------------------------------------------------------
+  // CONSTRUCCIÓN DEL TOP 10
+  // ----------------------------------------------------------
+
+  const rows = [];
+
+  for (const foodAgg of globalAgg.values()) {
+
+    if (
+      foodAgg.appearances <
+      MIN_APPEARANCES_TOP_REJECTION
+    ) {
+      continue;
+    }
+
+    const rejectionRate = Number(
+      (
+        (foodAgg.rejections / foodAgg.appearances) * 100
+      ).toFixed(2)
+    );
+
+    // Buscamos la dieta con mayor tasa de rechazo
+    // para ese alimento.
     let bestDiet = null;
+
     for (const dietAgg of byFoodDiet.values()) {
-      if (dietAgg.id_alimento !== foodAgg.id_alimento) continue;
-      const rate = (dietAgg.rejections / dietAgg.appearances) * 100;
+
+      if (
+        dietAgg.id_alimento !== foodAgg.id_alimento
+      ) {
+        continue;
+      }
+
+      const rate =
+        (dietAgg.rejections / dietAgg.appearances) * 100;
+
       if (
         !bestDiet ||
         rate > bestDiet.rate ||
-        (rate === bestDiet.rate && dietAgg.rejections > bestDiet.rejections) ||
-        (rate === bestDiet.rate &&
+        (
+          rate === bestDiet.rate &&
+          dietAgg.rejections > bestDiet.rejections
+        ) ||
+        (
+          rate === bestDiet.rate &&
           dietAgg.rejections === bestDiet.rejections &&
-          dietAgg.id_dieta < bestDiet.id_dieta)
+          dietAgg.id_dieta < bestDiet.id_dieta
+        )
       ) {
-        bestDiet = { ...dietAgg, rate };
+        bestDiet = {
+          ...dietAgg,
+          rate,
+        };
       }
     }
 
     rows.push({
       ...foodAgg,
-      dieta_asociada: bestDiet ? getDietName(bestDiet.id_dieta) : '—',
+      dieta_asociada: bestDiet
+        ? getDietName(bestDiet.id_dieta)
+        : "—",
       tasa_rechazo: rejectionRate,
     });
   }
 
+  // Ordenamos por tasa de rechazo, cantidad de rechazos
+  // y nombre del alimento.
   rows.sort((a, b) => {
-    if (b.tasa_rechazo !== a.tasa_rechazo) return b.tasa_rechazo - a.tasa_rechazo;
-    if (b.rejections !== a.rejections) return b.rejections - a.rejections;
-    return a.nombre_alimento.localeCompare(b.nombre_alimento, 'es');
+
+    if (b.tasa_rechazo !== a.tasa_rechazo) {
+      return b.tasa_rechazo - a.tasa_rechazo;
+    }
+
+    if (b.rejections !== a.rejections) {
+      return b.rejections - a.rejections;
+    }
+
+    return a.nombre_alimento.localeCompare(
+      b.nombre_alimento,
+      "es"
+    );
   });
 
   return simulateRequest(rows.slice(0, 10));
 }
-// ============================================================
-// Reporte 6.3 — Revalorización vs. promedio de sala
-// ============================================================
 
+
+// ==========================================================
+// Reporte 6.3 — Revalorización vs. promedio de sala
+// ==========================================================
 
 const ONLY_APPROVED_MENUS_63 = true;
 const ONLY_ACTIVE_ASSIGNMENTS_63 = true;
 
-
-
 export async function getRevaluationVsRoomAverage() {
-  // Step 1: collect per-patient acceptance stats (reuse 6.2 logic).
-  // patientId -> { accepted, total }
-  const patientStats = new Map();
 
-  for (const assignment of menusAsignados) {
-    if (ONLY_ACTIVE_ASSIGNMENTS_63 && assignment.estado_asignacion !== 'activo') continue;
-
-    const menu = menus.find((m) => m.id_menu === assignment.id_menu);
-    if (!menu) continue;
-    if (ONLY_APPROVED_MENUS_63 && menu.estado_menu !== 'aprobado') continue;
-
-    const outcome = classifyAssignment(consumptionByAssignment.get(assignment.id_asignacion));
-    if (outcome === 'excluded') continue; // pendiente does not participate
-
-    if (!patientStats.has(assignment.id_usuario)) {
-      patientStats.set(assignment.id_usuario, { accepted: 0, total: 0 });
-    }
-    const stats = patientStats.get(assignment.id_usuario);
-    stats.total += 1;
-    if (outcome === 'accepted') stats.accepted += 1;
-  }
-
-  // Step 2: identify patients in revaluation (any valoración of that type).
-  const revaluationPatients = new Set(
-    valoraciones
-      .filter((v) => v.tipo_valoracion === 'revalorizacion')
-      .map((v) => v.id_usuario)
+  // Índice de asignaciones.
+  const assignmentById = new Map(
+    menusAsignados.map((assignment) => [
+      Number(assignment.id_asignacion),
+      assignment,
+    ])
   );
 
-  // Step 3: group patients by room.
-  const patientsByRoom = new Map(); // sala -> [patientId]
-  for (const user of usuarios) {
-    if (user.rol !== 'paciente') continue;
-    if (!user.sala) continue; // skip patients without room
-    if (!patientStats.has(user.id_usuario)) continue; // no valid assignments -> exclude
+  // Estadísticas individuales por paciente.
+  const patientStats = new Map();
 
-    if (!patientsByRoom.has(user.sala)) patientsByRoom.set(user.sala, []);
-    patientsByRoom.get(user.sala).push(user.id_usuario);
+  const registerOutcome = (patientId, accepted) => {
+    const id = Number(patientId);
+
+    if (!patientStats.has(id)) {
+      patientStats.set(id, {
+        accepted: 0,
+        total: 0,
+      });
+    }
+
+    const stats = patientStats.get(id);
+    stats.total += 1;
+
+    if (accepted) {
+      stats.accepted += 1;
+    }
+  };
+
+  // Comprueba si una asignación puede participar.
+  const getEligibleMenu = (assignment) => {
+
+    if (
+      ONLY_ACTIVE_ASSIGNMENTS_63 &&
+      assignment.estado_asignacion !== "activo"
+    ) {
+      return null;
+    }
+
+    const menu = menus.find(
+      (m) =>
+        Number(m.id_menu) === Number(assignment.id_menu)
+    );
+
+    if (!menu) return null;
+
+    if (
+      ONLY_APPROVED_MENUS_63 &&
+      menu.estado_menu !== "aprobado"
+    ) {
+      return null;
+    }
+
+    return menu;
+  };
+
+  // ========================================================
+  // MODO 1: CONSUMOS INDIVIDUALES POR ALIMENTO
+  // ========================================================
+
+  if (consumosPorAlimento.length > 0) {
+
+    const latestByFood = new Map();
+
+    // Conservamos el consumo más reciente de cada alimento
+    // dentro de cada asignación.
+
+    for (const consumption of consumosPorAlimento) {
+
+      if (
+        !["aceptado", "rechazado"].includes(
+          consumption.resultado
+        )
+      ) {
+        continue;
+      }
+
+      const key =
+        `${Number(consumption.id_menu_asignado)}::` +
+        `${Number(consumption.id_alimento)}`;
+
+      const previous = latestByFood.get(key);
+
+      if (
+        !previous ||
+        consumption.fecha_hora > previous.fecha_hora ||
+        (
+          consumption.fecha_hora === previous.fecha_hora &&
+          Number(consumption.id_consumo) >
+            Number(previous.id_consumo)
+        )
+      ) {
+        latestByFood.set(key, consumption);
+      }
+    }
+
+    const foodById = new Map(
+      alimentos.map((food) => [
+        Number(food.id_alimento),
+        food,
+      ])
+    );
+
+    // Procesamos los resultados individuales.
+
+    for (const consumption of latestByFood.values()) {
+
+      const assignment = assignmentById.get(
+        Number(consumption.id_menu_asignado)
+      );
+
+      if (!assignment) continue;
+
+      const menu = getEligibleMenu(assignment);
+      if (!menu) continue;
+
+      const food = foodById.get(
+        Number(consumption.id_alimento)
+      );
+
+      if (!food) continue;
+
+      // Comprobamos que el alimento pertenezca al menú.
+
+      const belongsToMenu = contenidoMenuAlimento.some(
+        (item) =>
+          Number(item.id_menu) === Number(menu.id_menu) &&
+          Number(item.id_alimento) === Number(food.id_alimento)
+      );
+
+      if (!belongsToMenu) continue;
+
+      registerOutcome(
+        assignment.id_usuario,
+        consumption.resultado === "aceptado"
+      );
+    }
+
   }
 
-  // Step 4: compute averages per room.
+  // ========================================================
+  // MODO 2: CONSUMOS GENERALES POR MENÚ
+  // Respaldo para los datos simulados actuales.
+  // ========================================================
+
+  else {
+
+    const latestByAssignment = new Map();
+
+    // Conservamos el consumo más reciente por asignación.
+
+    for (const consumption of consumos) {
+
+      const id = Number(consumption.id_asignacion);
+      const previous = latestByAssignment.get(id);
+
+      if (
+        !previous ||
+        consumption.fecha_consumo > previous.fecha_consumo ||
+        (
+          consumption.fecha_consumo === previous.fecha_consumo &&
+          Number(consumption.id_consumo) >
+            Number(previous.id_consumo)
+        )
+      ) {
+        latestByAssignment.set(id, consumption);
+      }
+    }
+
+    for (const assignment of menusAsignados) {
+
+      const menu = getEligibleMenu(assignment);
+      if (!menu) continue;
+
+      const consumption = latestByAssignment.get(
+        Number(assignment.id_asignacion)
+      );
+
+      // Sin registro de consumo se considera rechazo,
+      // siguiendo el criterio del reporte original.
+
+      if (!consumption) {
+        registerOutcome(assignment.id_usuario, false);
+        continue;
+      }
+
+      switch (consumption.estado_consumo) {
+
+        case "consumido":
+          registerOutcome(assignment.id_usuario, true);
+          break;
+
+        case "parcial":
+          registerOutcome(assignment.id_usuario, false);
+          break;
+
+        case "pendiente":
+        default:
+          // No participa en el denominador.
+          break;
+      }
+    }
+  }
+
+  // ========================================================
+  // IDENTIFICAR PACIENTES EN REVALORIZACIÓN
+  // ========================================================
+
+  const revaluationPatients = new Set(
+    valoraciones
+      .filter(
+        (v) => v.tipo_valoracion === "revalorizacion"
+      )
+      .map((v) => Number(v.id_usuario))
+  );
+
+  // ========================================================
+  // AGRUPAR PACIENTES POR SALA
+  // ========================================================
+
+  const patientsByRoom = new Map();
+
+  for (const user of usuarios) {
+
+    if (user.rol !== "paciente") continue;
+    if (!user.sala) continue;
+
+    // Excluimos pacientes sin consumos válidos.
+
+    if (!patientStats.has(Number(user.id_usuario))) {
+      continue;
+    }
+
+    if (!patientsByRoom.has(user.sala)) {
+      patientsByRoom.set(user.sala, []);
+    }
+
+    patientsByRoom.get(user.sala).push(
+      Number(user.id_usuario)
+    );
+  }
+
+  // ========================================================
+  // CALCULAR PROMEDIOS POR SALA
+  // ========================================================
+
+  // Tasa individual de aceptación.
+
+  const rateOf = (id) => {
+
+    const stats = patientStats.get(Number(id));
+
+    if (!stats || stats.total === 0) {
+      return null;
+    }
+
+    return (stats.accepted / stats.total) * 100;
+  };
+
+  // Promedio de aceptación de un conjunto de pacientes.
+
+  const averageOf = (ids) => {
+
+    const rates = ids
+      .map(rateOf)
+      .filter((rate) => rate !== null);
+
+    if (rates.length === 0) {
+      return null;
+    }
+
+    return (
+      rates.reduce((sum, rate) => sum + rate, 0) /
+      rates.length
+    );
+  };
+
+  // ========================================================
+  // CONSTRUIR RESULTADOS
+  // ========================================================
+
   const rows = [];
+
   for (const [sala, patientIds] of patientsByRoom.entries()) {
-    const revaluationIds = patientIds.filter((id) => revaluationPatients.has(id));
-    const generalIds = patientIds.filter((id) => !revaluationPatients.has(id));
 
-    const rateOf = (id) => {
-      const { accepted, total } = patientStats.get(id);
-      return total > 0 ? (accepted / total) * 100 : null;
-    };
+    // Pacientes con revalorización.
 
-    const averageOf = (ids) => {
-      const rates = ids.map(rateOf).filter((r) => r != null);
-      if (rates.length === 0) return null;
-      return rates.reduce((sum, r) => sum + r, 0) / rates.length;
-    };
+    const revaluationIds = patientIds.filter(
+      (id) => revaluationPatients.has(id)
+    );
+
+    // Pacientes sin revalorización.
+
+    const generalIds = patientIds.filter(
+      (id) => !revaluationPatients.has(id)
+    );
 
     const generalAverage = averageOf(generalIds);
     const revaluationAverage = averageOf(revaluationIds);
 
+    // Diferencia entre ambos promedios.
+
     const difference =
-      generalAverage != null && revaluationAverage != null
+      generalAverage !== null &&
+      revaluationAverage !== null
         ? revaluationAverage - generalAverage
         : null;
 
     rows.push({
+
       id: sala,
       sala,
-      generalAverage: generalAverage != null ? Number(generalAverage.toFixed(1)) : null,
-      revaluationAverage: revaluationAverage != null ? Number(revaluationAverage.toFixed(1)) : null,
-      difference: difference != null ? Number(difference.toFixed(1)) : null,
+
+      generalAverage:
+        generalAverage !== null
+          ? Number(generalAverage.toFixed(1))
+          : null,
+
+      revaluationAverage:
+        revaluationAverage !== null
+          ? Number(revaluationAverage.toFixed(1))
+          : null,
+
+      difference:
+        difference !== null
+          ? Number(difference.toFixed(1))
+          : null,
+
       patientsCount: patientIds.length,
+
       revaluationPatientsCount: revaluationIds.length,
+
     });
   }
 
-  // Sort by room name for stable output.
-  rows.sort((a, b) => a.sala.localeCompare(b.sala, 'es'));
+  // Orden alfabético de las salas.
+
+  rows.sort((a, b) =>
+    a.sala.localeCompare(b.sala, "es")
+  );
 
   return simulateRequest(rows);
 }
+
+
 // ============================================================
 // Reporte 2 — Alimentos más utilizados de una dieta
 // ============================================================
