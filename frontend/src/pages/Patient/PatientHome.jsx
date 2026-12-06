@@ -1,12 +1,16 @@
-// src/pages/Patient/PatientHome.jsx
+
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
+
 import {
   obtenerMenusAsignados,
   obtenerDietasInscritas,
   obtenerValoracionesDePaciente,
+  obtenerAlimentosDeMenu,
+  obtenerConsumosDePaciente,
 } from "../../services/menuService";
+
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { MenuCard } from "../../components/patient/MenuCard";
@@ -66,6 +70,7 @@ export const PatientHome = () => {
         <h1 className="text-lg font-semibold text-content">
           No se encontró el usuario
         </h1>
+
         <p className="mt-2 text-sm text-content-muted">
           No ha sido posible cargar la información del paciente.
         </p>
@@ -73,14 +78,46 @@ export const PatientHome = () => {
     );
   }
 
-  // Los menús y valoraciones mantienen temporalmente los datos simulados.
+  // Los menús, consumos y valoraciones mantienen temporalmente
+  // los datos simulados.
   const menus = obtenerMenusAsignados(user.id_usuario);
-  const valoraciones = obtenerValoracionesDePaciente(user.id_usuario);
 
-  // Contamos los menús ya consumidos.
-  const menusConsumidos = menus.filter(
-    (m) => m.estado_asignacion === "consumido"
-  ).length;
+  const valoraciones = obtenerValoracionesDePaciente(
+    user.id_usuario
+  );
+
+  // Recuperamos los consumos individuales del paciente.
+  const consumos = obtenerConsumosDePaciente(
+    user.id_usuario
+  );
+
+  // Calculamos cuántos menús tienen todos sus alimentos evaluados.
+  const menusEvaluados = menus.filter((asignacion) => {
+    if (!asignacion.menu) return false;
+
+    const alimentos = obtenerAlimentosDeMenu(
+      asignacion.menu.id_menu
+    );
+
+    if (alimentos.length === 0) return false;
+
+    const consumosAsignacion = consumos.filter(
+      (consumo) =>
+        Number(consumo.id_menu_asignado) ===
+        Number(asignacion.id_asignacion)
+    );
+
+    return alimentos.every((alimento) =>
+      consumosAsignacion.some(
+        (consumo) =>
+          Number(consumo.id_alimento) ===
+            Number(alimento.id_alimento) &&
+          ["aceptado", "rechazado"].includes(
+            consumo.resultado
+          )
+      )
+    );
+  }).length;
 
   // Nombre completo del paciente.
   const nombreCompleto = [user.nombre, user.apellidos]
@@ -89,7 +126,8 @@ export const PatientHome = () => {
 
   return (
     <section className="mx-auto max-w-7xl space-y-8">
-      {/* Cabecera: bienvenida + botón de revalorización */}
+
+      {/* Cabecera */}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="mb-2 text-sm font-medium text-health-500">
@@ -113,7 +151,7 @@ export const PatientHome = () => {
         </Button>
       </header>
 
-      {/* Resumen numérico: menús, consumidos, dietas */}
+      {/* Resumen numérico */}
       <section
         aria-label="Resumen del paciente"
         className="grid grid-cols-1 gap-4 sm:grid-cols-3"
@@ -132,6 +170,7 @@ export const PatientHome = () => {
             <p className="text-2xl font-bold text-content">
               {menus.length}
             </p>
+
             <p className="text-sm text-content-muted">
               Menús asignados
             </p>
@@ -150,10 +189,11 @@ export const PatientHome = () => {
 
           <div>
             <p className="text-2xl font-bold text-content">
-              {menusConsumidos}
+              {menusEvaluados}
             </p>
+
             <p className="text-sm text-content-muted">
-              Consumidos
+              Menús evaluados
             </p>
           </div>
         </Card>
@@ -170,8 +210,11 @@ export const PatientHome = () => {
 
           <div>
             <p className="text-2xl font-bold text-content">
-              {cargandoDietas || errorDietas ? "—" : dietas.length}
+              {cargandoDietas || errorDietas
+                ? "—"
+                : dietas.length}
             </p>
+
             <p className="text-sm text-content-muted">
               Dietas inscritas
             </p>
@@ -179,7 +222,7 @@ export const PatientHome = () => {
         </Card>
       </section>
 
-      {/* Dietas inscritas obtenidas desde el backend */}
+      {/* Dietas inscritas */}
       <section className="space-y-5">
         <header>
           <h2 className="text-xl font-bold text-content sm:text-2xl">
@@ -212,7 +255,10 @@ export const PatientHome = () => {
         ) : (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
             {dietas.map((dieta) => (
-              <Card key={dieta.id_dieta} className="space-y-3">
+              <Card
+                key={dieta.id_dieta}
+                className="space-y-3"
+              >
                 <h3 className="text-lg font-semibold text-content">
                   {dieta.nombre_dieta}
                 </h3>
@@ -238,7 +284,7 @@ export const PatientHome = () => {
           </h2>
 
           <p className="mt-1 text-sm text-content-muted">
-            Consulta y registra el consumo de tus menús.
+            Consulta y registra el consumo individual de tus alimentos.
           </p>
         </header>
 
@@ -250,12 +296,28 @@ export const PatientHome = () => {
           </Card>
         ) : (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {menus.map((asignacion) => (
-              <MenuCard
-                key={asignacion.id_asignacion}
-                asignacion={asignacion}
-              />
-            ))}
+            {menus.map((asignacion) => {
+              const alimentos = asignacion.menu
+                ? obtenerAlimentosDeMenu(
+                    asignacion.menu.id_menu
+                  )
+                : [];
+
+              const consumosAsignacion = consumos.filter(
+                (consumo) =>
+                  Number(consumo.id_menu_asignado) ===
+                  Number(asignacion.id_asignacion)
+              );
+
+              return (
+                <MenuCard
+                  key={asignacion.id_asignacion}
+                  asignacion={asignacion}
+                  alimentos={alimentos}
+                  consumos={consumosAsignacion}
+                />
+              );
+            })}
           </div>
         )}
       </section>
@@ -322,6 +384,7 @@ export const PatientHome = () => {
           </Card>
         )}
       </section>
+
     </section>
   );
 };

@@ -1029,6 +1029,14 @@ export const consumos = [
     observaciones: null,
   },
 ];
+// ============================================================
+// R16.1 CONSUMOS INDIVIDUALES POR ALIMENTO
+//
+// Cada registro corresponde al consumo de un alimento
+// dentro de una asignación concreta.
+// ============================================================
+
+export const consumosPorAlimento = [];
 
 // ============================================================
 // R17. INSCRIPCIONES PACIENTE–DIETA
@@ -1066,5 +1074,6 @@ export const mockData = {
   recetasPlatosCompuestos,
 
   consumos,
+  consumosPorAlimento,
   inscripcionesPacienteDieta,
 };
