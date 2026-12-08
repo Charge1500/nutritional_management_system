@@ -165,9 +165,43 @@ def _get_menu_row_for_update(db: Connection, id_menu: int) -> dict | None:
         JOIN usuario uc ON uc.id_usuario = m.id_creador
         LEFT JOIN nutricionista n ON n.id_usuario = m.id_creador
         WHERE m.id_menu = :id_menu
-        FOR UPDATE
+        FOR UPDATE OF m
     """), {"id_menu": id_menu}).mappings().first()
     return dict(fila) if fila else None
+
+
+def _menu_food_ids(db: Connection, id_menu: int) -> list[int]:
+    """Ids de los alimentos que contiene un menú."""
+    return [int(i) for i in db.execute(text("""
+        SELECT id_alimento FROM menu_alimento WHERE id_menu = :id_menu ORDER BY id_alimento
+    """), {"id_menu": id_menu}).scalars().all()]
+
+
+def _check_diet_restrictions(db: Connection, id_dieta: int, ids_alimentos: Iterable[int]) -> None:
+    """Comprueba que la composición cumple las restricciones de la dieta.
+
+    Un menú no repite alimentos, así que cada restricción se evalúa con 0 o 1
+    apariciones: un máximo 0 excluye el alimento y un mínimo 1 lo hace obligatorio.
+    """
+    presentes = set(ids_alimentos)
+    incumplidas = [
+        r for r in fetch_restrictions(db, id_dieta)
+        if not r.cantidad_minima <= int(r.id_alimento in presentes) <= r.cantidad_maxima
+    ]
+    if not incumplidas:
+        return
+    nombres = dict(db.execute(text("""
+        SELECT id_alimento, nombre_alimento FROM alimento
+        WHERE id_alimento = ANY(CAST(:ids AS INTEGER[]))
+    """), {"ids": [r.id_alimento for r in incumplidas]}).all())
+    mensajes = []
+    for r in incumplidas:
+        nombre = nombres.get(r.id_alimento, str(r.id_alimento))
+        if r.id_alimento in presentes:
+            mensajes.append(f"«{nombre}» no está permitido en esta dieta.")
+        else:
+            mensajes.append(f"«{nombre}» es obligatorio en esta dieta.")
+    raise AppError(422, "RESTRICCION_DIETA_VIOLADA", " ".join(mensajes))
 
 
 def _get_menu_detail(db: Connection, id_menu: int) -> dict:
@@ -365,6 +399,7 @@ def create_manual_menu(
     if not _diet_exists(db, id_dieta):
         raise AppError(404, "NO_ENCONTRADO", "La dieta no existe.")
     _check_food_ids(db, ids_alimentos)
+    _check_diet_restrictions(db, id_dieta, ids_alimentos)
 
     try:
         fila = db.execute(text("""
@@ -394,6 +429,17 @@ def create_manual_menu(
     return _get_menu_detail(db, fila)
 
 
+def _stored_groups(db: Connection, id_menu: int, id_dieta: int) -> tuple[int, ...]:
+    """Grupos requeridos guardados con el menú; si no hay, los de la dieta."""
+    guardados = db.execute(text("""
+        SELECT id_grupo_nutricional FROM menu_grupo
+        WHERE id_menu = :id_menu ORDER BY id_grupo_nutricional
+    """), {"id_menu": id_menu}).scalars().all()
+    if guardados:
+        return tuple(int(i) for i in guardados)
+    return fetch_diet_groups(db, id_dieta)
+
+
 def update_menu(
     db: Connection,
     id_menu: int,
@@ -404,14 +450,18 @@ def update_menu(
     proporciones: Mapping[str, int] | None = None,
     grupos_requeridos: list[int] | None = None,
 ) -> dict:
-    """Edita un menú en borrador con su nombre, composición o parámetros."""
+    """Edita un menú en borrador o rechazado (nombre, composición o parámetros).
+
+    Si el menú estaba rechazado, al guardar las correcciones vuelve a
+    «pendiente» para una nueva revisión del jefe.
+    """
     menu = _get_menu_row_for_update(db, id_menu)
     if menu is None:
         raise AppError(404, "NO_ENCONTRADO", "El menú no existe.")
-    if menu["estado"] != "borrador":
-        raise AppError(409, "MENU_NO_BORRADOR", "Solo se pueden editar menús en borrador.")
     if user["rol"] != "jefe" and menu["id_creador"] != user["id_usuario"]:
         raise sin_permiso()
+    if menu["estado"] not in ("borrador", "rechazado"):
+        raise AppError(409, "MENU_NO_EDITABLE", "Solo se pueden editar menús en borrador o rechazados.")
 
     try:
         if nombre_menu is not None:
@@ -423,6 +473,7 @@ def update_menu(
             if menu["origen"] != "manual":
                 raise AppError(422, "DATOS_INVALIDOS", "Un menú automático no se actualiza por ids_alimentos.")
             _check_food_ids(db, ids_alimentos)
+            _check_diet_restrictions(db, menu["id_dieta"], ids_alimentos)
             _replace_composition(db, id_menu, ids_alimentos)
 
         if cantidad_total_alimentos is not None or proporciones is not None or grupos_requeridos is not None:
@@ -430,7 +481,11 @@ def update_menu(
                 raise AppError(422, "DATOS_INVALIDOS", "Un menú manual no admite parámetros automáticos.")
             if cantidad_total_alimentos is None or proporciones is None:
                 raise AppError(422, "DATOS_INVALIDOS", "Los parámetros automáticos deben enviarse juntos.")
-            grupos = tuple(grupos_requeridos) if grupos_requeridos is not None else tuple(fetch_diet_groups(db, menu["id_dieta"]))
+            if grupos_requeridos is None:
+                grupos = _stored_groups(db, id_menu, menu["id_dieta"])
+            else:
+                # Igual que al crear: una lista vacía equivale a todos los grupos de la dieta.
+                grupos = tuple(grupos_requeridos) or fetch_diet_groups(db, menu["id_dieta"])
             _check_group_ids(db, list(grupos), menu["id_dieta"])
             generado = generate_menu_for_diet(
                 db,
@@ -441,6 +496,9 @@ def update_menu(
             )
             _replace_parameters(db, id_menu, cantidad_total_alimentos, proporciones, grupos)
             _replace_composition(db, id_menu, list(generado.ids_alimentos))
+
+        if menu["estado"] == "rechazado":
+            db.execute(text("UPDATE menu SET estado = 'pendiente' WHERE id_menu = :id_menu"), {"id_menu": id_menu})
         db.commit()
     except MenuGenerationError as error:
         db.rollback()
@@ -456,10 +514,10 @@ def delete_menu(db: Connection, id_menu: int, user: dict) -> None:
     menu = _get_menu_row_for_update(db, id_menu)
     if menu is None:
         raise AppError(404, "NO_ENCONTRADO", "El menú no existe.")
-    if menu["estado"] != "borrador":
-        raise AppError(409, "MENU_NO_BORRADOR", "Solo se pueden eliminar menús en borrador.")
     if user["rol"] != "jefe" and menu["id_creador"] != user["id_usuario"]:
         raise sin_permiso()
+    if menu["estado"] != "borrador":
+        raise AppError(409, "MENU_NO_BORRADOR", "Solo se pueden eliminar menús en borrador.")
 
     try:
         db.execute(text("DELETE FROM menu WHERE id_menu = :id_menu"), {"id_menu": id_menu})
@@ -470,14 +528,15 @@ def delete_menu(db: Connection, id_menu: int, user: dict) -> None:
 
 
 def send_menu_to_review(db: Connection, id_menu: int, user: dict) -> dict:
-    """Envía un menú borrador a revisión bajo bloqueo de la fila."""
+    """Envía a revisión un menú en borrador o rechazado, bajo bloqueo de su fila."""
     menu = _get_menu_row_for_update(db, id_menu)
     if menu is None:
         raise AppError(404, "NO_ENCONTRADO", "El menú no existe.")
-    if menu["estado"] not in ("borrador", "rechazado"):
-        raise AppError(409, "MENU_NO_REENVIABLE", "Solo se puede enviar a revisión un menú en borrador o rechazado.")
     if user["rol"] != "jefe" and menu["id_creador"] != user["id_usuario"]:
         raise sin_permiso()
+    if menu["estado"] not in ("borrador", "rechazado"):
+        raise AppError(409, "MENU_NO_REENVIABLE", "Solo se puede enviar a revisión un menú en borrador o rechazado.")
+    _check_diet_restrictions(db, menu["id_dieta"], _menu_food_ids(db, id_menu))
 
     db.execute(text("""
         UPDATE menu SET estado = 'pendiente'
@@ -489,24 +548,33 @@ def send_menu_to_review(db: Connection, id_menu: int, user: dict) -> dict:
 
 
 def list_menus(db: Connection, user: dict, id_dieta: int | None = None, estado: str | None = None) -> list[dict]:
-    """Lista menús accesibles al usuario, incluyendo otros nutricionistas de la dieta."""
+    """Lista menús accesibles al usuario, incluyendo otros nutricionistas de la dieta.
+
+    Con ``id_dieta`` devuelve todos los de esa dieta (si el usuario la atiende).
+    Sin ella, el jefe ve todos y cada nutricionista los de sus dietas y los que creó;
+    pacientes y administradores no ven ninguno.
+    """
     if id_dieta is not None:
         if not _diet_exists(db, id_dieta):
             raise AppError(404, "NO_ENCONTRADO", "La dieta no existe.")
         if not dieta_service.nutritionist_attends_diet(db, user["id_usuario"], id_dieta):
             raise sin_permiso()
 
-    where = ""
-    params: dict = {"estado": estado, "id_dieta": id_dieta}
+    filtros: list[str] = []
+    params: dict = {}
+    if estado is not None:
+        filtros.append("AND m.estado = CAST(:estado AS estado_menu)")
+        params["estado"] = estado
     if id_dieta is not None:
-        where = "AND m.id_dieta = :id_dieta"
+        filtros.append("AND m.id_dieta = :id_dieta")
+        params["id_dieta"] = id_dieta
     elif user["rol"] != "jefe":
-        where = """
+        filtros.append("""
           AND (EXISTS (
                 SELECT 1 FROM nutricionista_dieta nd
                 WHERE nd.id_nutricionista = :id_usuario AND nd.id_dieta = m.id_dieta
               ) OR m.id_creador = :id_usuario)
-        """
+        """)
         params["id_usuario"] = user["id_usuario"]
 
     filas = db.execute(text(f"""
@@ -516,8 +584,8 @@ def list_menus(db: Connection, user: dict, id_dieta: int | None = None, estado: 
         FROM menu m
         JOIN usuario uc ON uc.id_usuario = m.id_creador
         LEFT JOIN nutricionista n ON n.id_usuario = m.id_creador
-        WHERE (:estado IS NULL OR m.estado = CAST(:estado AS estado_menu))
-          {where}
+        WHERE TRUE
+          {" ".join(filtros)}
         ORDER BY m.fecha_creacion DESC, m.id_menu DESC
     """), params).mappings().all()
 
@@ -526,7 +594,7 @@ def list_menus(db: Connection, user: dict, id_dieta: int | None = None, estado: 
         "creador": {
             "id_usuario": fila["id_creador"],
             "nombre": fila["nombre_creador"],
-            "especialidad": fila["especialidad"] if "especialidad" in fila.keys() else None,
+            "especialidad": fila["especialidad"],
         },
     } for fila in filas]
 
