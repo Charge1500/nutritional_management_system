@@ -1,587 +1,573 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import {
-  obtenerDietaPorId,
-  obtenerGruposDeDieta,
-  obtenerRestriccionesDeDieta,
-  obtenerMenusDeDieta,
-} from "../../services/dietService";
-
-import {
-  obtenerGruposNutricionales,
-  obtenerAlimentos,
-} from "../../services/foodService";
+  obtenerDatosFormularioDieta,
+  obtenerDatosNuevaDieta,
+  guardarDieta,
+} from "../../services/facades/nutritionistBossFecade";
 
 import { Input } from "../../components/Input";
 import { Select } from "../../components/Select";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 
+// Estados permitidos para una dieta.
+const ESTADOS_DIETA = {
+  BORRADOR: "borrador",
+  GUARDADO: "guardado",
+};
+
+// Datos iniciales del formulario.
+const FORMULARIO_INICIAL = {
+  nombre_dieta: "",
+  programa: "",
+};
+
+// Obtiene el mensaje enviado por el backend.
+const obtenerMensajeError = (error, mensajePredeterminado) => {
+  const respuesta = error.response?.data;
+
+  if (typeof respuesta?.mensaje === "string") {
+    return respuesta.mensaje;
+  }
+
+  if (typeof respuesta?.detail === "string") {
+    return respuesta.detail;
+  }
+
+  return mensajePredeterminado;
+};
+
 export const DietForm = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  // Identificar si estamos creando o editando.
   const idDieta = searchParams.get("id");
   const modoEdicion = idDieta !== null;
 
-  // Obtener la dieta que se desea editar.
-  const dietaEditar = modoEdicion
-    ? obtenerDietaPorId(Number(idDieta))
-    : null;
+  // Datos obtenidos del Facade.
+  const [datosDieta, setDatosDieta] = useState(null);
 
-  // Comprobar si la dieta tiene menús asociados.
-  const menusAsociados = modoEdicion && dietaEditar
-    ? obtenerMenusDeDieta(Number(idDieta))
-    : [];
+  // Estados para controlar las peticiones.
+  const [cargando, setCargando] = useState(true);
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState("");
 
-  const puedeEditar = menusAsociados.length === 0;
+  // Información principal de la dieta.
+  const [formData, setFormData] = useState(FORMULARIO_INICIAL);
 
-  // Obtener los datos disponibles.
-  const gruposNutricionales = obtenerGruposNutricionales();
-  const alimentosDisponibles = obtenerAlimentos();
+  // Grupos nutricionales seleccionados.
+  const [gruposSeleccionados, setGruposSeleccionados] = useState([]);
 
-  // Información general de la dieta.
-  const [formData, setFormData] = useState(() => ({
-    nombre_dieta: dietaEditar?.nombre_dieta ?? "",
-    programa: dietaEditar?.programa ?? "",
-    calorias_minimas: dietaEditar?.calorias_minimas ?? "",
-    calorias_maximas: dietaEditar?.calorias_maximas ?? "",
-    estado_dieta: dietaEditar?.estado_dieta ?? "borrador",
-  }));
+  // Restricciones alimentarias.
+  const [restricciones, setRestricciones] = useState([]);
 
-  // Grupos nutricionales asociados a la dieta.
-  const [gruposSeleccionados, setGruposSeleccionados] = useState(() =>
-    modoEdicion && dietaEditar
-      ? obtenerGruposDeDieta(Number(idDieta)).map(
-          (grupo) => grupo.id_grupo_nutricional
-        )
-      : []
-  );
-
-  // Restricciones alimentarias asociadas a la dieta.
-  const [restricciones, setRestricciones] = useState(() =>
-    modoEdicion && dietaEditar
-      ? obtenerRestriccionesDeDieta(Number(idDieta)).map(
-          (restriccion) => ({
-            id_alimento: restriccion.id_alimento,
-            cantidad_minima: restriccion.cantidad_minima,
-            cantidad_maxima: restriccion.cantidad_maxima,
-            unidad_medida: restriccion.unidad_medida,
-          })
-        )
-      : []
-  );
-
-  // Datos temporales para añadir una nueva restricción.
+  // Datos temporales para agregar una restricción.
   const [alimentoSeleccionado, setAlimentoSeleccionado] = useState("");
   const [cantidadMinima, setCantidadMinima] = useState("");
   const [cantidadMaxima, setCantidadMaxima] = useState("");
-  const [unidadMedida, setUnidadMedida] = useState("g");
 
-  // Actualizar los campos de información general.
+  // Cargar los datos necesarios para crear o editar.
+  useEffect(() => {
+    let activo = true;
+
+    const cargarDatos = async () => {
+      try {
+        const datos = modoEdicion
+          ? await obtenerDatosFormularioDieta(idDieta)
+          : await obtenerDatosNuevaDieta();
+
+        if (!activo) return;
+
+        setDatosDieta(datos);
+
+        // Inicializar el formulario al editar.
+        if (modoEdicion && datos?.dieta) {
+          const dieta = datos.dieta;
+
+          setFormData({
+            nombre_dieta: dieta.nombre_dieta ?? "",
+            programa: dieta.programa ?? "",
+          });
+
+          setGruposSeleccionados(
+            (dieta.grupos ?? []).map((grupo) =>
+              Number(
+                grupo.id_grupo_nutricional ?? grupo.id
+              )
+            )
+          );
+
+          setRestricciones(
+            (dieta.restricciones ?? []).map((restriccion) => ({
+              id_alimento: Number(
+                restriccion.id_alimento ??
+                restriccion.alimento?.id_alimento
+              ),
+              cantidad_minima: Number(
+                restriccion.cantidad_minima
+              ),
+              cantidad_maxima: Number(
+                restriccion.cantidad_maxima
+              ),
+            }))
+          );
+        }
+      } catch (error) {
+        if (!activo) return;
+
+        setError(
+          obtenerMensajeError(
+            error,
+            "No se pudieron cargar los datos de la dieta."
+          )
+        );
+      } finally {
+        if (activo) {
+          setCargando(false);
+        }
+      }
+    };
+
+    cargarDatos();
+
+    return () => {
+      activo = false;
+    };
+  }, [modoEdicion, idDieta]);
+
+  const gruposNutricionales =
+    datosDieta?.gruposDisponibles ?? [];
+
+  const alimentosDisponibles =
+    datosDieta?.alimentosDisponibles ?? [];
+
+  const dietaEditar = datosDieta?.dieta ?? null;
+
+  // Determinar si la dieta ya está guardada.
+  const dietaGuardada =
+    dietaEditar?.estado === ESTADOS_DIETA.GUARDADO;
+
+  // Actualizar los campos principales.
   const handleChange = (e) => {
     const { name, value } = e.target;
 
-    setFormData((datosAnteriores) => ({
-      ...datosAnteriores,
+    setFormData((prev) => ({
+      ...prev,
       [name]: value,
     }));
   };
 
-  // Seleccionar o deseleccionar un grupo nutricional.
+  // Seleccionar o deseleccionar grupos.
   const manejarGrupo = (idGrupo) => {
-    setGruposSeleccionados((seleccionados) =>
-      seleccionados.includes(idGrupo)
-        ? seleccionados.filter((id) => id !== idGrupo)
-        : [...seleccionados, idGrupo]
+    const id = Number(idGrupo);
+
+    setGruposSeleccionados((prev) =>
+      prev.includes(id)
+        ? prev.filter((item) => item !== id)
+        : [...prev, id]
     );
   };
 
-  // Añadir una restricción alimentaria.
+  // Agregar una restricción.
   const agregarRestriccion = () => {
+    setError("");
+
+    if (!alimentoSeleccionado) {
+      setError("Selecciona un alimento.");
+      return;
+    }
+
     if (
-      !alimentoSeleccionado ||
       cantidadMinima === "" ||
-      cantidadMaxima === "" ||
-      Number(cantidadMinima) < 0 ||
-      Number(cantidadMaxima) < Number(cantidadMinima)
+      cantidadMaxima === ""
     ) {
+      setError("Debes indicar ambas cantidades.");
+      return;
+    }
+
+    const minima = Number(cantidadMinima);
+    const maxima = Number(cantidadMaxima);
+
+    if (
+      !Number.isFinite(minima) ||
+      !Number.isFinite(maxima) ||
+      minima < 0 ||
+      maxima < minima
+    ) {
+      setError(
+        "Las cantidades deben ser válidas y la máxima no puede ser menor que la mínima."
+      );
       return;
     }
 
     const idAlimento = Number(alimentoSeleccionado);
 
-    // Evitar asociar dos veces el mismo alimento.
-    if (
-      restricciones.some(
-        (restriccion) => restriccion.id_alimento === idAlimento
-      )
-    ) {
+    const yaExiste = restricciones.some(
+      (restriccion) =>
+        restriccion.id_alimento === idAlimento
+    );
+
+    if (yaExiste) {
+      setError("Este alimento ya tiene una restricción.");
       return;
     }
 
-    setRestricciones((anteriores) => [
-      ...anteriores,
+    setRestricciones((prev) => [
+      ...prev,
       {
         id_alimento: idAlimento,
-        cantidad_minima: Number(cantidadMinima),
-        cantidad_maxima: Number(cantidadMaxima),
-        unidad_medida: unidadMedida,
+        cantidad_minima: minima,
+        cantidad_maxima: maxima,
       },
     ]);
 
-    // Limpiar los campos después de añadir el alimento.
     setAlimentoSeleccionado("");
     setCantidadMinima("");
     setCantidadMaxima("");
-    setUnidadMedida("g");
   };
 
-  // Eliminar un alimento de la dieta.
+  // Eliminar una restricción del formulario.
   const eliminarRestriccion = (idAlimento) => {
-    setRestricciones((anteriores) =>
-      anteriores.filter(
-        (restriccion) => restriccion.id_alimento !== idAlimento
+    setRestricciones((prev) =>
+      prev.filter(
+        (restriccion) =>
+          restriccion.id_alimento !== Number(idAlimento)
       )
     );
   };
 
-  // Enviar el formulario.
+  // Crear o actualizar una dieta.
+  const handleGuardar = async (estadoSolicitado) => {
+    if (guardando) return;
+
+    setError("");
+
+    const nombreDieta = formData.nombre_dieta.trim();
+
+    if (!nombreDieta) {
+      setError("El nombre de la dieta es obligatorio.");
+      return;
+    }
+
+    /*
+     * Si la dieta ya está guardada, conserva ese estado.
+     * Un borrador sí puede pasar a guardado.
+     */
+    const estadoDestino = dietaGuardada
+      ? ESTADOS_DIETA.GUARDADO
+      : estadoSolicitado;
+
+    const datos = {
+      nombre_dieta: nombreDieta,
+      programa: formData.programa.trim(),
+      estado: estadoDestino,
+      ids_grupos: gruposSeleccionados,
+      restricciones: restricciones.map((restriccion) => ({
+        id_alimento: restriccion.id_alimento,
+        cantidad_minima: restriccion.cantidad_minima,
+        cantidad_maxima: restriccion.cantidad_maxima,
+      })),
+    };
+
+    try {
+      setGuardando(true);
+
+      // El Facade decide si crea o actualiza.
+      await guardarDieta(
+        modoEdicion ? Number(idDieta) : null,
+        datos
+      );
+
+      // Regresar al listado y solicitar su actualización.
+      navigate("/jefe/dietas", {
+        state: { actualizar: true },
+      });
+
+    } catch (error) {
+      console.error("Error al guardar la dieta:", error);
+
+      // Mostrar el mensaje proporcionado por el backend.
+      setError(
+        obtenerMensajeError(
+          error,
+          "No se pudo guardar la dieta. Comprueba los datos e inténtalo nuevamente."
+        )
+      );
+
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  // Publicar la dieta.
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    // Aquí conectaremos posteriormente crearDieta y actualizarDieta.
+    handleGuardar(ESTADOS_DIETA.GUARDADO);
   };
 
-  // Comprobar si la dieta existe.
+  // Guardar la dieta como borrador.
+  const handleGuardarBorrador = () => {
+    handleGuardar(ESTADOS_DIETA.BORRADOR);
+  };
+
+  // Estado de carga.
+  if (cargando) {
+    return (
+      <Card className="p-8 text-center">
+        Cargando información de la dieta...
+      </Card>
+    );
+  }
+
+  // Dieta inexistente.
   if (modoEdicion && !dietaEditar) {
     return (
       <Card className="space-y-4 p-6">
-        <h2 className="text-lg font-bold text-content">
+        <h2 className="text-xl font-semibold">
           Dieta no encontrada
         </h2>
 
-        <p className="text-sm text-content-muted">
-          La dieta que intentas editar no existe o ya no está disponible.
+        <p className="text-content-muted">
+          No se encontró la dieta que intentas consultar.
         </p>
 
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => navigate("/jefe/dietas")}
-        >
+        <Button onClick={() => navigate("/jefe/dietas")}>
           Volver
         </Button>
       </Card>
     );
   }
 
-  // Impedir la edición de dietas que tienen menús asociados.
-  if (modoEdicion && !puedeEditar) {
-    return (
-      <Card className="space-y-4 p-6">
-        <h2 className="text-lg font-bold text-content">
-          No es posible modificar esta dieta
-        </h2>
-
-        <p className="text-sm text-content-muted">
-          Esta dieta tiene menús asociados. No se pueden modificar
-          sus características mientras existan estos menús.
-        </p>
-
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() =>
-            navigate(`/nutricionista/dietas/${idDieta}`)
-          }
-        >
-          Volver a los detalles
-        </Button>
-      </Card>
-    );
-  }
-
   return (
-    <Card className="space-y-8 p-5 sm:p-8">
-      <form onSubmit={handleSubmit} className="space-y-8">
+    <Card>
+      <form onSubmit={handleSubmit} className="space-y-6">
 
-        {/* Encabezado del formulario */}
-        <header className="border-b border-gray-100 pb-6">
-          <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-health-50 text-health-700">
-              <span className="text-2xl font-bold">+</span>
+        {/* Encabezado */}
+        <div>
+          <h2 className="text-xl font-semibold">
+            {modoEdicion ? "Editar dieta" : "Crear dieta"}
+          </h2>
+
+          <p className="mt-1 text-sm text-content-muted">
+            Define las características, grupos y restricciones de la dieta.
+          </p>
+
+          {modoEdicion && (
+            <p className="mt-2 text-sm">
+              Estado actual:{" "}
+              <span className="font-semibold text-content">
+                {dietaGuardada ? "Guardado" : "Borrador"}
+              </span>
+            </p>
+          )}
+        </div>
+
+        {/* Información general */}
+        <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Input
+            label="Nombre de la dieta"
+            name="nombre_dieta"
+            value={formData.nombre_dieta}
+            onChange={handleChange}
+            required
+          />
+
+          <Input
+            label="Programa"
+            name="programa"
+            value={formData.programa}
+            onChange={handleChange}
+          />
+        </section>
+
+        {/* Grupos nutricionales */}
+        <section>
+          <h3 className="mb-3 font-semibold">
+            Grupos nutricionales
+          </h3>
+
+          {gruposNutricionales.length > 0 ? (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {gruposNutricionales.map((grupo) => {
+                const idGrupo = Number(
+                  grupo.id_grupo_nutricional ?? grupo.id
+                );
+
+                const seleccionado =
+                  gruposSeleccionados.includes(idGrupo);
+
+                return (
+                  <label
+                    key={idGrupo}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border p-3"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={seleccionado}
+                      onChange={() => manejarGrupo(idGrupo)}
+                    />
+
+                    <span>{grupo.nombre_grupo}</span>
+                  </label>
+                );
+              })}
             </div>
+          ) : (
+            <p className="text-sm text-content-muted">
+              No hay grupos nutricionales disponibles.
+            </p>
+          )}
+        </section>
 
-            <div>
-              <h2 className="text-xl font-bold tracking-tight text-content sm:text-2xl">
-                {modoEdicion ? "Editar dieta" : "Nueva dieta"}
-              </h2>
+        {/* Restricciones alimentarias */}
+        <section className="space-y-4">
+          <h3 className="font-semibold">
+            Restricciones alimentarias
+          </h3>
 
-              <p className="mt-1 text-sm leading-6 text-content-muted">
-                {modoEdicion
-                  ? "Actualiza la información y las restricciones de la dieta."
-                  : "Define las características, los grupos y las restricciones de la dieta."}
-              </p>
-            </div>
-          </div>
-        </header>
-
-        {/* 1. Información general */}
-        <section className="space-y-5">
-          <div className="flex items-center gap-3">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-health-50 text-sm font-bold text-health-700">
-              1
-            </span>
-
-            <div>
-              <h3 className="font-semibold text-content">
-                Información general
-              </h3>
-
-              <p className="text-sm text-content-muted">
-                Datos básicos y características nutricionales de la dieta.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-
-            {/* Nombre */}
-            <div className="md:col-span-2">
-              <Input
-                label="Nombre de la dieta"
-                name="nombre_dieta"
-                value={formData.nombre_dieta}
-                onChange={handleChange}
-                placeholder="Ej. Dieta equilibrada"
-                required
-              />
-            </div>
-
-            {/* Programa */}
-            <Input
-              label="Programa de atención"
-              name="programa"
-              value={formData.programa}
-              onChange={handleChange}
-              placeholder="Ej. Control de peso"
-              required
-            />
-
-            {/* Estado */}
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <Select
-              label="Estado de la dieta"
-              name="estado_dieta"
-              value={formData.estado_dieta}
-              onChange={handleChange}
-              options={[
-                { value: "borrador", label: "Borrador" },
-                { value: "guardado", label: "Guardado" },
-              ]}
-              required
+              label="Alimento"
+              value={alimentoSeleccionado}
+              onChange={(e) =>
+                setAlimentoSeleccionado(e.target.value)
+              }
+              options={alimentosDisponibles.map((alimento) => ({
+                value: alimento.id_alimento,
+                label: alimento.nombre_alimento,
+              }))}
             />
 
-            {/* Calorías mínimas */}
             <Input
-              label="Calorías mínimas (kcal)"
-              name="calorias_minimas"
+              label="Cantidad mínima"
               type="number"
               min="0"
-              value={formData.calorias_minimas}
-              onChange={handleChange}
-              placeholder="Ej. 1800"
-              required
+              value={cantidadMinima}
+              onChange={(e) =>
+                setCantidadMinima(e.target.value)
+              }
             />
 
-            {/* Calorías máximas */}
             <Input
-              label="Calorías máximas (kcal)"
-              name="calorias_maximas"
+              label="Cantidad máxima"
               type="number"
               min="0"
-              value={formData.calorias_maximas}
-              onChange={handleChange}
-              placeholder="Ej. 2000"
-              required
+              value={cantidadMaxima}
+              onChange={(e) =>
+                setCantidadMaxima(e.target.value)
+              }
             />
           </div>
-        </section>
 
-        {/* 2. Grupos nutricionales */}
-        <section className="space-y-5">
-          <div className="flex items-center gap-3">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-health-50 text-sm font-bold text-health-700">
-              2
-            </span>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={agregarRestriccion}
+          >
+            Agregar restricción
+          </Button>
 
-            <div>
-              <h3 className="font-semibold text-content">
-                Grupos nutricionales
-              </h3>
+          {restricciones.length > 0 && (
+            <div className="space-y-2">
+              {restricciones.map((restriccion) => {
+                const alimento = alimentosDisponibles.find(
+                  (item) =>
+                    Number(item.id_alimento) ===
+                    restriccion.id_alimento
+                );
 
-              <p className="text-sm text-content-muted">
-                Selecciona los grupos que debe cubrir esta dieta.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {gruposNutricionales.map((grupo) => {
-              const seleccionado = gruposSeleccionados.includes(
-                grupo.id_grupo_nutricional
-              );
-
-              return (
-                <label
-                  key={grupo.id_grupo_nutricional}
-                  className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition duration-200 ${
-                    seleccionado
-                      ? "border-health-500 bg-health-50 shadow-sm"
-                      : "border-gray-200 bg-white hover:border-health-200 hover:bg-gray-50"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={seleccionado}
-                    onChange={() =>
-                      manejarGrupo(grupo.id_grupo_nutricional)
-                    }
-                    className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-health-600"
-                  />
-
-                  <div className="min-w-0">
-                    <span className="block text-sm font-semibold text-content">
-                      {grupo.nombre_grupo}
-                    </span>
-
-                    {grupo.descripcion && (
-                      <p className="mt-1 text-xs leading-5 text-content-muted">
-                        {grupo.descripcion}
+                return (
+                  <div
+                    key={restriccion.id_alimento}
+                    className="flex items-center justify-between rounded-lg border p-3"
+                  >
+                    <div>
+                      <p className="font-medium">
+                        {alimento?.nombre_alimento ??
+                          `Alimento ${restriccion.id_alimento}`}
                       </p>
-                    )}
-                  </div>
 
-                  {seleccionado && (
-                    <span className="ml-auto text-sm font-bold text-health-700">
-                      ✓
-                    </span>
-                  )}
-                </label>
-              );
-            })}
-          </div>
-
-          <p className="text-xs text-content-muted">
-            {gruposSeleccionados.length === 0
-              ? "Todavía no has seleccionado ningún grupo."
-              : `${gruposSeleccionados.length} ${
-                  gruposSeleccionados.length === 1
-                    ? "grupo seleccionado"
-                    : "grupos seleccionados"
-                }`}
-          </p>
-        </section>
-
-        {/* 3. Restricciones alimentarias */}
-        <section className="space-y-5">
-          <div className="flex items-center gap-3">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-health-50 text-sm font-bold text-health-700">
-              3
-            </span>
-
-            <div>
-              <h3 className="font-semibold text-content">
-                Alimentos asociados
-              </h3>
-
-              <p className="text-sm text-content-muted">
-                Selecciona los alimentos y establece las cantidades
-                permitidas dentro de esta dieta.
-              </p>
-            </div>
-          </div>
-
-          {/* Añadir alimento */}
-          <div className="space-y-5 rounded-2xl border border-health-100 bg-health-50/40 p-4 sm:p-6">
-
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-
-              {/* Selección del alimento */}
-              <div className="md:col-span-2">
-                <Select
-                  label="Alimento"
-                  name="alimento"
-                  value={alimentoSeleccionado}
-                  onChange={(e) =>
-                    setAlimentoSeleccionado(e.target.value)
-                  }
-                  options={alimentosDisponibles
-                    .filter(
-                      (alimento) =>
-                        !restricciones.some(
-                          (restriccion) =>
-                            restriccion.id_alimento ===
-                            alimento.id_alimento
-                        )
-                    )
-                    .map((alimento) => ({
-                      value: alimento.id_alimento,
-                      label: alimento.nombre_alimento,
-                    }))}
-                />
-
-                {alimentosDisponibles.length === 0 && (
-                  <p className="mt-2 text-xs text-content-muted">
-                    No hay alimentos registrados para seleccionar.
-                  </p>
-                )}
-              </div>
-
-              {/* Cantidad mínima */}
-              <Input
-                label="Cantidad mínima"
-                type="number"
-                min="0"
-                step="any"
-                value={cantidadMinima}
-                onChange={(e) =>
-                  setCantidadMinima(e.target.value)
-                }
-                placeholder="Ej. 50"
-              />
-
-              {/* Cantidad máxima */}
-              <Input
-                label="Cantidad máxima"
-                type="number"
-                min="0"
-                step="any"
-                value={cantidadMaxima}
-                onChange={(e) =>
-                  setCantidadMaxima(e.target.value)
-                }
-                placeholder="Ej. 150"
-              />
-
-              {/* Unidad de medida */}
-              <div className="md:col-span-2">
-                <Select
-                  label="Unidad de medida"
-                  value={unidadMedida}
-                  onChange={(e) =>
-                    setUnidadMedida(e.target.value)
-                  }
-                  options={[
-                    { value: "g", label: "Gramos (g)" },
-                    { value: "kg", label: "Kilogramos (kg)" },
-                    { value: "ml", label: "Mililitros (ml)" },
-                    { value: "l", label: "Litros (l)" },
-                    { value: "unidades", label: "Unidades" },
-                    { value: "porciones", label: "Porciones" },
-                  ]}
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end border-t border-health-100 pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={agregarRestriccion}
-                disabled={
-                  !alimentoSeleccionado ||
-                  cantidadMinima === "" ||
-                  cantidadMaxima === "" ||
-                  Number(cantidadMinima) < 0 ||
-                  Number(cantidadMaxima) < Number(cantidadMinima)
-                }
-              >
-                <span className="mr-2 text-lg">+</span>
-                Añadir alimento
-              </Button>
-            </div>
-          </div>
-
-          {/* Lista de alimentos asociados */}
-          <div className="space-y-3">
-            <h4 className="text-sm font-semibold text-content">
-              Alimentos incluidos ({restricciones.length})
-            </h4>
-
-            {restricciones.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-gray-300 p-6 text-center">
-                <p className="text-sm text-content-muted">
-                  Todavía no has asociado alimentos a esta dieta.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {restricciones.map((restriccion) => {
-                  const alimento = alimentosDisponibles.find(
-                    (item) =>
-                      item.id_alimento === restriccion.id_alimento
-                  );
-
-                  return (
-                    <div
-                      key={restriccion.id_alimento}
-                      className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-surface p-4 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div>
-                        <p className="font-semibold text-content">
-                          {alimento?.nombre_alimento ??
-                            "Alimento no encontrado"}
-                        </p>
-
-                        <p className="mt-1 text-sm text-content-muted">
-                          {restriccion.cantidad_minima} –{" "}
-                          {restriccion.cantidad_maxima}{" "}
-                          {restriccion.unidad_medida}
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          eliminarRestriccion(
-                            restriccion.id_alimento
-                          )
-                        }
-                        className="self-start text-sm font-medium text-red-500 hover:text-red-700 sm:self-center"
-                      >
-                        Eliminar
-                      </button>
+                      <p className="text-sm text-content-muted">
+                        Mínimo: {restriccion.cantidad_minima}
+                        {" · "}
+                        Máximo: {restriccion.cantidad_maxima}
+                      </p>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        eliminarRestriccion(
+                          restriccion.id_alimento
+                        )
+                      }
+                    >
+                      Eliminar
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
 
-        {/* Acciones del formulario */}
-        <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-content-muted">
-            Los campos marcados son obligatorios.
-          </p>
+        {/* Mensaje de error */}
+        {error && (
+          <div
+            role="alert"
+            className="rounded-lg bg-red-50 p-3 text-sm text-red-700"
+          >
+            {error}
+          </div>
+        )}
 
-          <div className="flex flex-col-reverse gap-3 sm:flex-row">
+        {/* Acciones */}
+        <div className="flex flex-col gap-3 border-t pt-6 sm:flex-row sm:justify-end">
+
+          <Button
+            type="button"
+            variant="outline"
+            disabled={guardando}
+            onClick={() =>
+              navigate("/jefe/dietas", {
+                state: { actualizar: true },
+              })
+            }
+          >
+            Cancelar
+          </Button>
+
+          {/* Guardar como borrador.
+              Solo aparece al crear o editar un borrador. */}
+          {!dietaGuardada && (
             <Button
               type="button"
               variant="outline"
-              onClick={() => navigate("/jefe/dietas")}
+              disabled={!formData.nombre_dieta.trim() || guardando}
+              onClick={handleGuardarBorrador}
             >
-              Cancelar
+              {guardando
+                ? "Guardando..."
+                : "Guardar como borrador"}
             </Button>
+          )}
 
-            <Button type="submit" variant="health">
-              {modoEdicion ? "Guardar cambios" : "Crear dieta"}
-            </Button>
-          </div>
+          {/* Publicar o guardar cambios. */}
+          <Button
+            type="submit"
+            disabled={!formData.nombre_dieta.trim() || guardando}
+          >
+            {guardando
+              ? "Guardando..."
+              : dietaGuardada
+                ? "Guardar cambios"
+                : "Publicar"}
+          </Button>
         </div>
       </form>
     </Card>

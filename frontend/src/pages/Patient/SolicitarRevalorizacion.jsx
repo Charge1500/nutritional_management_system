@@ -1,11 +1,9 @@
-// src/pages/Patient/SolicitarRevalorizacion.jsx
-import { useState } from "react";
+
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
-import {
-  obtenerNutricionistas,
-  crearSolicitud,
-} from "../../services/menuService";
+import { obtenerNutricionistas } from "../../services/userService";
+import { crearSolicitud } from "../../services/menuService";
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 
@@ -18,6 +16,49 @@ export const SolicitarRevalorizacion = () => {
   const [mensaje, setMensaje] = useState(null);
   const [error, setError] = useState(null);
 
+  // Estados para los nutricionistas obtenidos desde el backend.
+  const [nutricionistas, setNutricionistas] = useState([]);
+  const [cargandoNutricionistas, setCargandoNutricionistas] = useState(true);
+  const [errorNutricionistas, setErrorNutricionistas] = useState(null);
+
+  const idUsuario = user?.id_usuario;
+
+  // Cargamos los nutricionistas desde FastAPI.
+  useEffect(() => {
+    if (!idUsuario) return;
+
+    let activo = true;
+
+    const cargarNutricionistas = async () => {
+      setCargandoNutricionistas(true);
+      setErrorNutricionistas(null);
+
+      try {
+        const datos = await obtenerNutricionistas();
+
+        if (activo) {
+          setNutricionistas(datos);
+        }
+      } catch (err) {
+        if (activo) {
+          setErrorNutricionistas(
+            "No se pudieron cargar los nutricionistas disponibles."
+          );
+        }
+      } finally {
+        if (activo) {
+          setCargandoNutricionistas(false);
+        }
+      }
+    };
+
+    cargarNutricionistas();
+
+    return () => {
+      activo = false;
+    };
+  }, [idUsuario]);
+
   // Si no hay usuario, mostramos un aviso.
   if (!user) {
     return (
@@ -25,6 +66,7 @@ export const SolicitarRevalorizacion = () => {
         <p className="text-sm text-content-muted">
           No se encontró el usuario.
         </p>
+
         <Button onClick={() => navigate("/paciente")} className="mt-4">
           Volver al panel
         </Button>
@@ -32,25 +74,23 @@ export const SolicitarRevalorizacion = () => {
     );
   }
 
-  // Obtenemos los nutricionistas disponibles.
-  const nutricionistas = obtenerNutricionistas();
-
+  // Envío de la solicitud (temporalmente mediante mockData).
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    // Validamos que se haya seleccionado un nutricionista.
+    setError(null);
+    setMensaje(null);
+
     if (!idNutricionista) {
       setError("Debes seleccionar un nutricionista.");
       return;
     }
 
-    // Validamos que la descripción no esté vacía.
     if (!descripcion.trim()) {
       setError("Debes escribir el motivo de la solicitud.");
       return;
     }
 
-    // Creamos la solicitud.
     const { solicitud, error: errorCrear } = crearSolicitud(
       user.id_usuario,
       Number(idNutricionista),
@@ -62,8 +102,8 @@ export const SolicitarRevalorizacion = () => {
       return;
     }
 
-    // Mostramos mensaje de éxito y redirigimos.
     setMensaje("Solicitud enviada correctamente.");
+
     setTimeout(() => navigate("/paciente"), 1500);
   };
 
@@ -73,6 +113,7 @@ export const SolicitarRevalorizacion = () => {
         <h1 className="text-2xl font-bold text-content">
           Solicitar revalorización
         </h1>
+
         <p className="mt-1 text-sm text-content-muted">
           Selecciona un nutricionista y explica el motivo de tu solicitud.
         </p>
@@ -80,23 +121,48 @@ export const SolicitarRevalorizacion = () => {
 
       <Card className="space-y-4">
         <form onSubmit={handleSubmit} className="space-y-4">
+
           {/* Selector de nutricionista */}
           <div>
             <label className="block text-sm font-medium text-content">
               Nutricionista
             </label>
+
             <select
               value={idNutricionista}
               onChange={(e) => setIdNutricionista(e.target.value)}
+              disabled={
+                cargandoNutricionistas ||
+                !!errorNutricionistas ||
+                nutricionistas.length === 0
+              }
               className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
             >
-              <option value="">Selecciona un nutricionista</option>
+              <option value="">
+                {cargandoNutricionistas
+                  ? "Cargando nutricionistas..."
+                  : errorNutricionistas
+                    ? "Error al cargar nutricionistas"
+                    : nutricionistas.length === 0
+                      ? "No hay nutricionistas disponibles"
+                      : "Selecciona un nutricionista"}
+              </option>
+
               {nutricionistas.map((nutri) => (
                 <option key={nutri.id_usuario} value={nutri.id_usuario}>
-                  {nutri.nombre} {nutri.apellidos} — {nutri.especialidad}
+                  {nutri.nombre} — {
+                    nutri.especialidad ||
+                    (nutri.rol === "jefe" ? "Jefe" : "Sin especialidad")
+                  }
                 </option>
               ))}
             </select>
+
+            {errorNutricionistas && (
+              <p className="mt-2 text-sm text-red-600">
+                {errorNutricionistas}
+              </p>
+            )}
           </div>
 
           {/* Motivo de la solicitud */}
@@ -104,6 +170,7 @@ export const SolicitarRevalorizacion = () => {
             <label className="block text-sm font-medium text-content">
               Motivo de la solicitud
             </label>
+
             <textarea
               value={descripcion}
               onChange={(e) => setDescripcion(e.target.value)}
@@ -114,14 +181,28 @@ export const SolicitarRevalorizacion = () => {
           </div>
 
           {/* Mensajes de error o éxito */}
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          {mensaje && <p className="text-sm text-green-600">{mensaje}</p>}
+          {error && (
+            <p className="text-sm text-red-600">
+              {error}
+            </p>
+          )}
+
+          {mensaje && (
+            <p className="text-sm text-green-600">
+              {mensaje}
+            </p>
+          )}
 
           {/* Botones */}
           <div className="flex gap-3">
-            <Button type="submit" variant="health">
+            <Button
+              type="submit"
+              variant="health"
+              disabled={cargandoNutricionistas || !!errorNutricionistas || nutricionistas.length === 0}
+            >
               Enviar solicitud
             </Button>
+
             <Button
               type="button"
               variant="outline"
@@ -130,6 +211,7 @@ export const SolicitarRevalorizacion = () => {
               Cancelar
             </Button>
           </div>
+
         </form>
       </Card>
     </section>

@@ -1,120 +1,212 @@
 import { createContext, useContext, useState, useCallback, useMemo } from 'react';
-import { usuarios as mockUsuarios } from '../data/mockData';
-import { isValidRole } from '../data/roles';
+import { isValidRole, ROLES } from '../data/roles';
+import { api, TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from '../services/api';
 
 const AuthContext = createContext(null);
 
-// Clave de localStorage donde se guarda la sesión, sin contraseña por seguridad
-const SESSION_KEY = 'session_user';
+const DEVELOPMENT_PASSWORD = 'Menus2026!';
 
-// Contraseña temporal que deja el admin al crear una cuenta (solo en simulación)
-const TEMP_PASSWORD = '1234';
-const MIN_PASSWORD_LENGTH = 6;
-const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
+// uentas de prueba utilizadas exclusivamente en desarrollo
+const DEVELOPMENT_USERS_BY_ROLE = Object.freeze({
+    [ROLES.PACIENTE]: 'ana.perez@menus.local',
+    [ROLES.NUTRICIONISTA]: 'elena.torres@menus.local',
+    [ROLES.JEFE]: 'alberto.cabrera@menus.local',
+    [ROLES.ADMIN]: 'marta.quesada@menus.local',
+});
 
-// Una cuenta está en estado pendiente mientras conserve la contraseña temporal del admin. 
-// Soporta ambas convenciones de nomenclatura (contrasenna / contrasena)
-const isPendingActivation = (u) => (u.contrasenna || u.contrasena) === TEMP_PASSWORD;
+// Elimina el token y el usuario guardados
+const clearStoredSession = () => {
+    try {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        localStorage.removeItem(USER_STORAGE_KEY);
+    } catch {
+        // El navegador puede impedir el acceso a localStorage
+    }
+};
 
-// Lee la sesión guardada, devuelve null si no existe, está corrupta o tiene un rol inválido.
+// Devuelve una copia del usuario sin ningún campo de contraseña
+const toSession = (rawUser) => {
+    const session = { ...rawUser };
+
+    delete session.contrasena;
+    delete session.contrasenna;
+    delete session.password;
+
+    return session;
+};
+
+// Recupera la sesión almacenada.
+// Solo se acepta si existen tanto el JWT como el usuario
+// Lee la sesión guardada, devuelve null si no existe, está corrupta o tiene un rol inválido
 const readSession = () => {
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    const stored = raw ? JSON.parse(raw) : null;
-    return stored && isValidRole(stored.rol) ? stored : null;
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+    const rawUser = localStorage.getItem(USER_STORAGE_KEY);
+
+    if (!token || !rawUser) {
+      clearStoredSession();
+      return null;
+    }
+
+    const storedUser = JSON.parse(rawUser);
+
+     const isValidUser = storedUser !== null && typeof storedUser === 'object' &&
+          !Array.isArray(storedUser) &&   isValidRole(storedUser.rol);
+
+      if (!isValidUser) {
+              clearStoredSession();
+              return null;
+          }
+
+      const session = toSession(storedUser);
+
+       // También elimina posibles contraseñas de sesiones antiguas.
+        localStorage.setItem(
+            USER_STORAGE_KEY,
+            JSON.stringify(session),
+        );
+
+        return session;
   } 
   catch {
+    clearStoredSession();
     return null;
   }
 };
 
-const saveSession = (session) => {
-  try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  } catch {
-    // Almacenamiento no disponible (modo privado, cuota llena): la sesión dura solo en memoria
-  }
+// Convierte los errores de FastAPI al formato utilizado por Login.jsx
+const getAuthError = (error) => {
+    const data = error.response?.data;
+
+    return {
+        user: null,
+        error: data?.codigo || 'ERROR_CONEXION',
+        message: data?.mensaje || 'No se pudo completar la autenticación.',
+        fields: data?.campos || null,
+    };
 };
 
-// Copia del usuario sin la contraseña: es lo único que se guarda en el estado y en localStorage
-
-// eslint-disable-next-line no-unused-vars
-const toSession = ({ contrasenna, contrasena, password, ...publicData }) => publicData;
-// Asegura que ninguna variante del atributo contraseña acabe en localStorage ni en memoria
-
 export const AuthProvider = ({ children }) => {
-  // Inicialización lazy: la sesión se lee antes del primer render.
-  // Con useEffect el primer render tendría user=null y las rutas protegidas mandarían al login
-  
-  const [user, setUser] = useState(readSession);
-  const [dbUsuarios, setDbUsuarios] = useState(mockUsuarios);
 
-  const startSession = useCallback((rawUser) => {
-    const session = toSession(rawUser);
-    setUser(session);
-    saveSession(session);
-    return session;
+  // Recupera la sesión existente al inicializar el proveedor
+  const [user, setUser] = useState(readSession);
+  
+  // Inicia una sesión a partir de la respuesta de FastAPI
+  // Mantiene el formato { user, error } de Login.jsx
+  const startSession = useCallback((data) => {
+    const accessToken = data?.access_token;
+    const rawUser = data?.usuario;
+
+        const isValidResponse =
+            typeof accessToken === 'string' &&
+            accessToken.trim() !== '' &&
+            rawUser !== null &&
+            typeof rawUser === 'object' &&
+            !Array.isArray(rawUser) &&
+            isValidRole(rawUser.rol);
+
+        if (!isValidResponse) {
+            clearStoredSession();
+
+            return {
+                user: null,
+                error: 'RESPUESTA_AUTENTICACION_INVALIDA',
+                message:
+                    'El servidor devolvió una respuesta de autenticación inválida.',
+            };
+        }
+        const session = toSession(rawUser);
+
+        try {
+            localStorage.setItem(
+                TOKEN_STORAGE_KEY,
+                accessToken
+            );
+
+            localStorage.setItem(
+                USER_STORAGE_KEY,
+                JSON.stringify(session)
+            );
+        } catch {
+          clearStoredSession();
+          
+            return {
+                user: null,
+                error: 'ERROR_ALMACENAMIENTO',
+                message: 'No se pudo guardar la sesión en este navegador.',
+            };
+          }
+
+        setUser(session);
+
+        return {
+            user: session,
+            error: null,
+        };
   }, []);
 
-  // Inicio de sesión normal con ID o correo + contraseña. Devuelve { user, error }
-  const login = useCallback((identifier, password) => {
-      const wanted = String(identifier).trim().toLowerCase();
-      const found = dbUsuarios.find((u) => {
-        const matchesId = String(u.id_usuario) === wanted;
-        const userEmail = u.email || u.correo;
-        const matchesEmail = Boolean(userEmail) && userEmail.toLowerCase() === wanted;
-        const userPass = u.contrasenna || u.contrasena;
-        return (matchesId || matchesEmail) && userPass === password;
-      });
-      // Las cuentas pendientes no pueden entrar por aquí pq deben activarse primero
-      if (!found || isPendingActivation(found) || !isValidRole(found.rol)) {
-        return { user: null, error: 'INVALID_CREDENTIALS' };
-      }
-      return { user: startSession(found), error: null };
-    },
-    [dbUsuarios, startSession],
-  );
+  //  Inicio de sesión con POST /auth/login
+  // El identificador puede ser un correo o un ID de usuario
 
-  // Activación de cuenta creada por el admin: define correo y contraseña. Devuelve { user, error }
-  const firstTimeSetup = useCallback((id, newEmail, newPassword) => {
-      const wantedId = String(id).trim();
-      const pending = dbUsuarios.find((u) => String(u.id_usuario) === wantedId && isPendingActivation(u),);
-      
-      if (!pending) return { user: null, error: 'NOT_ELIGIBLE' };
+  const login = useCallback(async (identifier, password) => {
+      try {
+            const response = await api.post(
+                '/auth/login',
+                {
+                    identificador: String(identifier).trim(),
+                    contrasena: password,
+                },
+            );
 
-      const email = newEmail.trim().toLowerCase();
-      if (!EMAIL_REGEX.test(email)) return { user: null, error: 'INVALID_EMAIL' };
-      if (newPassword.length < MIN_PASSWORD_LENGTH || newPassword === TEMP_PASSWORD) {
-        return { user: null, error: 'WEAK_PASSWORD' };
-      }
+            return startSession(response.data);
+        } catch (error) {
+            return getAuthError(error);
+        }
+    }, [startSession]);
 
-      const emailTaken = dbUsuarios.some((u) => u !== pending && (u.email || u.correo) && (u.email || u.correo).toLowerCase() === email,);
-      if (emailTaken) return { user: null, error: 'EMAIL_IN_USE' };
+  // Activación de cuenta con POST /auth/activar
+  // El backend devuelve también el token y el usuario de la sesión
 
-      const activated = { ...pending, correo: email, email, contrasena: newPassword, contrasenna: newPassword };
-      setDbUsuarios((prev) => prev.map((u) => (u === pending ? activated : u)));
-      return { user: startSession(activated), error: null };
-    }, [dbUsuarios, startSession],
-  );
-
-  // acceso rápido por rol para desarrollo. En producción no hace nada
-  const loginAsRole = useCallback((rol) => {
-      if (!import.meta.env.DEV) return { user: null, error: 'ONLY_IN_DEVELOP' };
-      const found = dbUsuarios.find((u) => u.rol === rol );
-      if (!found) return { user: null, error: 'ROL_NOT_FOUND' };
-      return { user: startSession(found), error: null };},
-    [dbUsuarios, startSession],
-  );
-
-  const logout = useCallback(() => {setUser(null);
+  const firstTimeSetup = useCallback(async (id, newEmail, newPassword) => {
     try {
-      localStorage.removeItem(SESSION_KEY);
-    } 
-    catch {
-      // nada que limpiar si el almacenamiento no está disponible
-    }}, 
-    []);
+            const response = await api.post(
+                '/auth/activar',
+                {
+                    id_usuario: Number(id),
+                    email: String(newEmail).trim().toLowerCase(),
+                    contrasena: newPassword,
+                },
+            );
+            return startSession(response.data);
+        } catch (error) {
+            return getAuthError(error);
+        }
+    }, [startSession]);
 
+  // acceso rápido por rol para desarrollo usando login del backend
+  const loginAsRole = useCallback(async (rol) => {
+      if (!import.meta.env.DEV) {
+        return { user: null, error: 'ONLY_IN_DEVELOP', }; }
+
+      const identifier = DEVELOPMENT_USERS_BY_ROLE[rol];
+
+        if (!identifier) {
+            return {
+                user: null,
+                error: 'ROL_NOT_FOUND',
+            };
+        }
+        return login(identifier, DEVELOPMENT_PASSWORD);
+    }, [login]);
+
+  // Cierra la sesión tanto en el estado de React como en localStorage
+  const logout = useCallback(() => {
+        setUser(null);
+        clearStoredSession();
+    }, []);
+
+
+  // Funciones compartidas con los componentes de la aplicación
   const value = useMemo(() => 
     ({ user, login, logout, firstTimeSetup, loginAsRole }),
     [user, login, logout, firstTimeSetup, loginAsRole],

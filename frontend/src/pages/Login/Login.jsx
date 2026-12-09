@@ -3,15 +3,28 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { ROLES, ROLE_HOME, ROLE_LABELS } from '../../data/roles';
 
-// Los mensajes en español que ve el usuario para cada código de error del hook useAuth
+// Los mensajes en español que ve el usuario para cada código de error que devuelve FastAPI
 const ERROR_MESSAGES = {
-  INVALID_CREDENTIALS: 'Credenciales incorrectas. ID/correo o contraseña incorrectos. Si es tu primer acceso, usa la opción «Primer acceso».',
-  NOT_ELIGIBLE: 'ID inválido. No se pudo activar la cuenta. Verifica tu ID o contacta al administrador.',
-  INVALID_EMAIL: 'Introduce un correo electrónico válido.',
-  WEAK_PASSWORD: 'La contraseña debe tener al menos 6 caracteres y no puede ser la temporal.',
-  EMAIL_IN_USE: 'Ese correo electrónico ya está en uso en otra cuenta.',
-  ONLY_IN_DEVELOP: 'Esta función solo está disponible en entorno de desarrollo.',
-  ROL_NOT_FOUND: 'No se encontró un usuario de prueba para este rol.'
+    CREDENCIALES_INVALIDAS:
+        'Credenciales incorrectas. Comprueba tu ID/correo y contraseña.',
+    CUENTA_PENDIENTE:
+        'Tu cuenta todavía está pendiente de activación. Utiliza la opción Primer acceso.',
+    EMAIL_EN_USO:
+        'Ese correo electrónico ya está registrado.',
+    DATOS_INVALIDOS:
+        'Los datos introducidos no son válidos. Revisa los campos.',
+    CUENTA_NO_PENDIENTE:
+        'Esta cuenta ya está activada o no puede activarse.',
+    ONLY_IN_DEVELOP:
+        'Esta función solo está disponible en desarrollo.',
+    ROL_NOT_FOUND:
+        'No se encontró un usuario de prueba para este rol.',
+    RESPUESTA_AUTENTICACION_INVALIDA:
+        'El servidor devolvió una respuesta de autenticación inválida.',
+    ERROR_ALMACENAMIENTO:
+        'No se pudo guardar la sesión en este navegador.',
+    ERROR_CONEXION:
+        'No se pudo conectar con el servidor. Comprueba que FastAPI esté funcionando.',
 };
 
 const EMPTY_FORM = { id: '', newEmail: '', newPassword: '', identifier: '', password: ''    };
@@ -42,29 +55,50 @@ export const Login = () => {
     setError('');
   };
 
-  const handleAuthResult = ({ user: loggedUser, error: authError }) => {
+  // Muestra los mensajes para los códigos
+  const handleAuthResult = ({ user: loggedUser, error: authError, message, fields }) => {
     if (authError) {
-      setError(ERROR_MESSAGES[authError] || authError);
+       const fieldMessages = fields
+            ? Object.values(fields).filter(Boolean).join(' ')
+            : '';
+
+        const baseMessage = authError === 'DATOS_INVALIDOS'
+            ? message || ERROR_MESSAGES.DATOS_INVALIDOS
+            : ERROR_MESSAGES[authError] || message || 'Se produjo un error.';
+
+        setError(
+            [baseMessage, fieldMessages]
+                .filter(Boolean)
+                .join(' ')
+        );
+
     } else if (loggedUser) {
       navigate(ROLE_HOME[loggedUser.rol], { replace: true });
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    let result;
 
     if(isFirstTime)
     {
-        const result = firstTimeSetup(formData.id, formData.newEmail, formData.newPassword);
+        result = await firstTimeSetup(formData.id, formData.newEmail, formData.newPassword);
         handleAuthResult(result);
     }
     else
     {
-        const result = login(formData.identifier, formData.password);
+        result = await login(formData.identifier, formData.password);
         handleAuthResult(result);
     }
   };
+
+  const handleQuickLogin = async(rol) => {
+    setError('');
+    const result = await loginAsRole(rol);
+    handleAuthResult(result);
+};
 
   return (
     <div className="flex min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
@@ -142,7 +176,7 @@ export const Login = () => {
             <p className="mb-2 text-center text-xs text-content-muted font-semibold uppercase tracking-wider">Acceso rápido (solo desarrollo)</p>
             <div className="grid grid-cols-2 gap-2">
               {Object.values(ROLES).map((rol) => (
-                <button key={rol} type="button" onClick={() => handleAuthResult(loginAsRole(rol))}
+                <button key={rol} type="button" onClick={() => handleQuickLogin(rol)}
                   className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-content hover:bg-health-50 hover:border-health-200 hover:text-health-700 transition-colors">
                   {ROLE_LABELS[rol]}
                 </button>

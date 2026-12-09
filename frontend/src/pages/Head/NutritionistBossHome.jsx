@@ -1,11 +1,9 @@
-
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { obtenerMenus } from "../../services/menuService";
-import { obtenerTodasLasDietas } from "../../services/dietService";
-import { obtenerGruposNutricionales ,
-  obtenerAlimentos
-} from "../../services/foodService";
+import {
+  obtenerResumenJefeNutricion,
+} from "../../services/facades/nutritionistBossFecade";
 
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
@@ -14,22 +12,50 @@ import { Badge } from "../../components/Badge";
 export const NutritionistBossHome = () => {
   const navigate = useNavigate();
 
-  const menus = obtenerMenus();
-  const dietas = obtenerTodasLasDietas();
-  const grupos=obtenerGruposNutricionales();
-  const alimentos=obtenerAlimentos();
+  const [resumen, setResumen] = useState({
+    menus: [],
+    dietas: [],
+    grupos: [],
+    alimentos: [],
+    pendientes: [],
+    aprobados: [],
+    rechazados: [],
+  });
 
-  const pendientes = menus.filter(
-    (menu) => menu.estado_menu === "pendiente"
-  );
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
 
-  const aprobados = menus.filter(
-    (menu) => menu.estado_menu === "aprobado"
-  );
+  useEffect(() => {
+    const cargarResumen = async () => {
+      try {
+        setCargando(true);
+        setError("");
 
-  const rechazados = menus.filter(
-    (menu) => menu.estado_menu === "rechazado"
-  );
+        const datos = await obtenerResumenJefeNutricion();
+
+        setResumen(datos);
+      } catch (error) {
+        setError(
+          error.response?.data?.mensaje ||
+            "No se pudo cargar el resumen del jefe de nutrición."
+        );
+      } finally {
+        setCargando(false);
+      }
+    };
+
+    cargarResumen();
+  }, []);
+
+  const {
+    menus,
+    dietas,
+    grupos,
+    alimentos,
+    pendientes,
+    aprobados,
+    rechazados,
+  } = resumen;
 
   const estadisticas = [
     {
@@ -54,9 +80,26 @@ export const NutritionistBossHome = () => {
     },
   ];
 
+  if (cargando) {
+    return (
+      <Card className="p-8 text-center">
+        <p className="text-content-muted">
+          Cargando información del panel...
+        </p>
+      </Card>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card className="p-8 text-center">
+        <p className="text-red-500">{error}</p>
+      </Card>
+    );
+  }
+
   return (
     <section className="space-y-8">
-
       {/* Encabezado */}
       <header>
         <p className="text-xs font-medium uppercase tracking-wider text-content-muted">
@@ -130,7 +173,8 @@ export const NutritionistBossHome = () => {
                   </h3>
 
                   <p className="mt-1 text-sm capitalize text-content-muted">
-                    {menu.tipo_comida || "Tipo de comida no especificado"}
+                    {menu.tipo_comida ||
+                      "Tipo de comida no especificado"}
                   </p>
 
                   <p className="mt-1 text-xs text-content-muted">
@@ -185,6 +229,7 @@ export const NutritionistBossHome = () => {
         </h2>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {/* Dietas */}
           <Card className="space-y-3">
             <h3 className="font-semibold text-content">
               Dietas
@@ -207,7 +252,7 @@ export const NutritionistBossHome = () => {
             </Button>
           </Card>
 
-
+          {/* Grupos nutricionales */}
           <Card className="space-y-3">
             <h3 className="font-semibold text-content">
               Grupos nutricionales
@@ -217,9 +262,11 @@ export const NutritionistBossHome = () => {
               Organiza los grupos nutricionales utilizados
               en alimentos y dietas.
             </p>
+
             <p className="text-sm font-medium text-health-700">
               {grupos.length} grupos nutricionales registrados
             </p>
+
             <Button
               variant="outline"
               onClick={() => navigate("/jefe/grupos")}
@@ -228,28 +275,31 @@ export const NutritionistBossHome = () => {
             </Button>
           </Card>
 
+          {/* Alimentos */}
           <Card className="space-y-3">
             <h3 className="font-semibold text-content">
               Alimentos
             </h3>
 
             <p className="text-sm text-content-muted">
-              Revisa los alimentos registrados
+              Revisa los alimentos registrados.
             </p>
+
             <p className="text-sm font-medium text-health-700">
-              {alimentos.length} aliemntos registrados
+              {alimentos.length} alimentos registrados
             </p>
+
             <Button
               variant="outline"
-              onClick={() => navigate("/nutricionista/alimentos")}
+              onClick={() =>
+                navigate("/nutricionista/alimentos")
+              }
             >
               Gestionar alimentos
             </Button>
           </Card>
-
         </div>
       </div>
-
     </section>
   );
 };

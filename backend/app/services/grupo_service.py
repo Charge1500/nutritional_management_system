@@ -45,19 +45,73 @@ def create_group(db: Connection, name: str, description: str | None, state: str)
     return dict(row)
 
 def update_group(db: Connection, group_id: int, name: str, description: str | None, state: str) -> dict | None:
-    sql = """
-    UPDATE grupo_nutricional
-    SET nombre_grupo = :name, descripcion = :description, estado = CAST(:state AS estado_catalogo)
-    WHERE id_grupo_nutricional = :group_id
-    RETURNING id_grupo_nutricional, nombre_grupo, descripcion, estado, fecha_creacion
-    """
     try:
+        found = db.execute(
+            text("SELECT 1 FROM grupo_nutricional WHERE id_grupo_nutricional = :group_id FOR UPDATE"),
+            {"group_id": group_id},
+        ).first()
+        if found is None:
+            db.rollback()
+            return None
+
+        has_foods = db.execute(
+            text("SELECT EXISTS (SELECT 1 FROM alimento WHERE id_grupo_nutricional = :group_id)"),
+            {"group_id": group_id},
+        ).scalar()
+        if has_foods:
+            raise AppError(
+                409, "GRUPO_CON_ALIMENTOS",
+                "No se puede editar un grupo que ya tiene alimentos asociados.",
+            )
+
         row = db.execute(
-            text(sql),
+            text(
+                """
+                UPDATE grupo_nutricional
+                SET nombre_grupo = :name, descripcion = :description, estado = CAST(:state AS estado_catalogo)
+                WHERE id_grupo_nutricional = :group_id
+                RETURNING id_grupo_nutricional, nombre_grupo, descripcion, estado, fecha_creacion
+                """
+            ),
             {"group_id": group_id, "name": name.strip(), "description": description, "state": state},
         ).mappings().first()
         db.commit()
-    except IntegrityError:  # nombre_grupo es UNIQUE
+    except IntegrityError:
         db.rollback()
         raise AppError(409, "GRUPO_DUPLICADO", "Ya existe un grupo con ese nombre.")
-    return dict(row) if row else None
+    except Exception:
+        db.rollback()
+        raise
+    return dict(row)
+
+def delete_group(db: Connection, group_id: int) -> bool:
+    try:
+        found = db.execute(
+            text("SELECT 1 FROM grupo_nutricional WHERE id_grupo_nutricional = :group_id FOR UPDATE"),
+            {"group_id": group_id},
+        ).first()
+        if found is None:
+            db.rollback()
+            return False
+
+        has_foods = db.execute(
+            text("SELECT EXISTS (SELECT 1 FROM alimento WHERE id_grupo_nutricional = :group_id)"),
+            {"group_id": group_id},
+        ).scalar()
+        if has_foods:
+            raise AppError(
+                409, "GRUPO_CON_ALIMENTOS",
+                "No se puede eliminar un grupo que ya tiene alimentos asociados.",
+            )
+
+        db.execute(text("DELETE FROM grupo_nutricional WHERE id_grupo_nutricional = :group_id"), {"group_id": group_id})
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        if getattr(error.orig, "sqlstate", None) == "23503":
+            raise AppError(409, "GRUPO_EN_USO", "El grupo lo usan dietas o menús y no se puede eliminar.")
+        raise
+    except Exception:
+        db.rollback()
+        raise
+    return True

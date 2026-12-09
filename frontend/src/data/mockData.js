@@ -1,4 +1,3 @@
-
 /*
  * Datos simulados del sistema de gestión para la generación
  * automática de menús nutricionales.
@@ -61,6 +60,7 @@ export const usuarios = [
     rol: "paciente",
     especialidad: null,
     estado_usuario: "activo",
+    sala: "A",
   },
   {
     id_usuario: 6,
@@ -71,6 +71,7 @@ export const usuarios = [
     rol: "paciente",
     especialidad: null,
     estado_usuario: "activo",
+    sala: "A",
   },
   {
     id_usuario: 7,
@@ -81,6 +82,7 @@ export const usuarios = [
     rol: "paciente",
     especialidad: null,
     estado_usuario: "activo",
+    sala: "B",
   },
 ];
 
@@ -610,6 +612,8 @@ export const menus = [
     fecha_validacion: "2026-10-02",
     observaciones: null,
     proporcion_preparacion: "Preparación según las cantidades indicadas.",
+    cantidad_total_alimentos: 2,
+    proporciones: { entrante: 0, plato_fuerte: 50, postre: 50, bebida: 0 },
   },
   {
     id_menu: 2,
@@ -622,6 +626,8 @@ export const menus = [
     fecha_validacion: "2026-10-03",
     observaciones: null,
     proporcion_preparacion: "Cocinar el pollo a la plancha y servir con arroz y vegetales.",
+    cantidad_total_alimentos: 3,
+    proporciones: { entrante: 33, plato_fuerte: 67, postre: 0, bebida: 0 },
   },
   {
     id_menu: 3,
@@ -634,6 +640,8 @@ export const menus = [
     fecha_validacion: "2026-10-04",
     observaciones: null,
     proporcion_preparacion: "Preparar el salmón y acompañar con vegetales.",
+    cantidad_total_alimentos: 2,
+    proporciones: { entrante: 50, plato_fuerte: 50, postre: 0, bebida: 0 },
   },
   {
     id_menu: 4,
@@ -672,8 +680,10 @@ export const valoraciones = [
     id_usuario_nutricionista: 1,
     fecha_valoracion: "2026-09-25",
     peso: 68,
+    puntuacion: 85,   
     altura: 1.65,
     observaciones: "Valoración inicial.",
+    tipo_valoracion: "ordinaria",
   },
   {
     id_valoracion: 2,
@@ -681,8 +691,10 @@ export const valoraciones = [
     id_usuario_nutricionista: 2,
     fecha_valoracion: "2026-09-26",
     peso: 80,
+    puntuacion: 60,   
     altura: 1.75,
     observaciones: "Seguimiento nutricional.",
+    tipo_valoracion: "ordinaria",
   },
   {
     id_valoracion: 3,
@@ -690,8 +702,10 @@ export const valoraciones = [
     id_usuario_nutricionista: 1,
     fecha_valoracion: "2026-09-27",
     peso: 58,
+    puntuacion: 75,   
     altura: 1.62,
     observaciones: "Valoración inicial.",
+    tipo_valoracion: "revalorizacion",
   },
   {
     id_valoracion: 4,
@@ -699,8 +713,10 @@ export const valoraciones = [
     id_usuario_nutricionista: 1,
     fecha_valoracion: "2026-10-10",
     peso: 67.5,
+    puntuacion: 90,  
     altura: 1.65,
     observaciones: "Valoración de seguimiento.",
+    tipo_valoracion: "ordinaria",
   },
 ];
 
@@ -1013,6 +1029,14 @@ export const consumos = [
     observaciones: null,
   },
 ];
+// ============================================================
+// R16.1 CONSUMOS INDIVIDUALES POR ALIMENTO
+//
+// Cada registro corresponde al consumo de un alimento
+// dentro de una asignación concreta.
+// ============================================================
+
+export const consumosPorAlimento = [];
 
 // ============================================================
 // R17. INSCRIPCIONES PACIENTE–DIETA
@@ -1050,5 +1074,6 @@ export const mockData = {
   recetasPlatosCompuestos,
 
   consumos,
+  consumosPorAlimento,
   inscripcionesPacienteDieta,
 };

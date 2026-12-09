@@ -1,4 +1,4 @@
-
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { obtenerTodasLasDietas } from "../../services/dietService";
@@ -9,21 +9,42 @@ import { Card } from "../../components/Card";
 export const Diets = () => {
   const navigate = useNavigate();
 
-  const dietas=obtenerTodasLasDietas();
+  const [dietas, setDietas] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
 
+  useEffect(() => {
+    const cargarDietas = async () => {
+      try {
+        setCargando(true);
+        setError("");
 
- 
+        const respuesta = await obtenerTodasLasDietas();
+
+        setDietas(respuesta);
+      } catch (error) {
+        setError(
+          error.response?.data?.mensaje ||
+            "No se pudieron cargar las dietas."
+        );
+      } finally {
+        setCargando(false);
+      }
+    };
+
+    cargarDietas();
+  }, []);
+console.log(dietas.length)
   const dietasGuardadas = dietas.filter(
-    (dieta) => dieta.estado_dieta === "guardado"
+    (dieta) => dieta.estado === "guardado"
   ).length;
 
   const dietasBorrador = dietas.filter(
-    (dieta) => dieta.estado_dieta === "borrador"
+    (dieta) => dieta.estado === "borrador"
   ).length;
 
   return (
     <div className="space-y-6">
-
       {/* Encabezado */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -50,6 +71,7 @@ export const Diets = () => {
           <p className="text-sm text-content-muted">
             Total de dietas
           </p>
+
           <p className="mt-1 text-2xl font-bold text-content">
             {dietas.length}
           </p>
@@ -59,6 +81,7 @@ export const Diets = () => {
           <p className="text-sm text-content-muted">
             Guardadas
           </p>
+
           <p className="mt-1 text-2xl font-bold text-content">
             {dietasGuardadas}
           </p>
@@ -68,6 +91,7 @@ export const Diets = () => {
           <p className="text-sm text-content-muted">
             Borradores
           </p>
+
           <p className="mt-1 text-2xl font-bold text-content">
             {dietasBorrador}
           </p>
@@ -80,7 +104,17 @@ export const Diets = () => {
           Todas las dietas
         </h2>
 
-        {dietas.length > 0 ? (
+        {cargando ? (
+          <Card className="p-8 text-center">
+            <p className="text-content-muted">
+              Cargando dietas...
+            </p>
+          </Card>
+        ) : error ? (
+          <Card className="p-8 text-center">
+            <p className="text-red-500">{error}</p>
+          </Card>
+        ) : dietas.length > 0 ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {dietas.map((dieta) => (
               <DietCard
