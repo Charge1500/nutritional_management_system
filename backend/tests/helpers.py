@@ -1,10 +1,3 @@
-"""Utilidades compartidas por las pruebas de menús, asignaciones, valoraciones,
-solicitudes y reportes.
-
-Las pruebas usan la base de datos del seed. Para no ensuciarla, cada prueba toma una
-«foto» de los últimos ids al empezar y, al terminar, borra todo lo que se creó después
-(``snapshot`` y ``restore``). Así no hace falta recordar qué filas crea cada prueba.
-"""
 from datetime import date
 
 import fakeredis
