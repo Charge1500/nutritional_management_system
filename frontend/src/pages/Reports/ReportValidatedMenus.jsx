@@ -62,15 +62,30 @@ export function ReportValidatedMenus() {
     return () => { cancelled = true; };
   }, []);
 
-  const handleReviewerChange = (event) => {
-    const requestedId = event.target.value;
-    // Solo se acepta un id presente en la lista cargada.
-    const reviewerId = reviewers.some((reviewer) => reviewer.id === requestedId) ? requestedId : '';
-    setSelectedReviewerId(reviewerId);
-    load(reviewerId);
-  };
+const handleReviewerChange = (event) => {
+    const requestedValue = event.target.value;
+    if (requestedValue === '') {
+        setSelectedReviewerId('');
+        load(null);
+        return;
+    }
+    const numericReviewerId = Number(requestedValue);
+    const exists = Number.isSafeInteger(numericReviewerId) &&
+        numericReviewerId > 0 &&
+        reviewers.some(
+            (reviewer) => Number(reviewer.id) === numericReviewerId
+        );
+    if (!exists) {
+        setSelectedReviewerId('');
+        load(null);
+        return;
+    }
+    setSelectedReviewerId(numericReviewerId);
+    // El ID se pasa como número
+    load(numericReviewerId);
+};
 
-  const selectedReviewer = reviewers.find((reviewer) => reviewer.id === selectedReviewerId);
+ const selectedReviewer = reviewers.find((reviewer) => Number(reviewer.id) === selectedReviewerId);
   const canExport = !loading && sortedRows.length > 0 && Boolean(selectedReviewer);
 
   const handleExport = () => {

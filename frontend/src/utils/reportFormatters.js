@@ -7,6 +7,9 @@ const PARAMETER_LABELS = Object.freeze({
   excludedGroups: 'Grupos excluidos',
   maxRepeatDays: 'Máx. días de repetición',
   proporcion_preparacion: 'Proporción de preparación',
+  cantidad_total_alimentos: 'Cantidad total de alimentos',
+  proporciones: 'Proporciones por tipo de preparación',
+  grupos_requeridos: 'Grupos nutricionales requeridos',
 });
 
 
