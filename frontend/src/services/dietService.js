@@ -1,85 +1,75 @@
-import {
-  dietas,
-  atiende,
-  gruposNutricionales,
-  coberturaDietaGrupo,
-  alimentos,
-  restriccionesDietaAlimento,
-  menus
-} from "../data/mockData";
 
-
+import {api} from "./api";
 
 // Obtiene todas las dietas para la gestión del jefe.
-export const obtenerTodasLasDietas = () => {
-  return dietas;
+// Puede filtrarse por estado: "guardado" o "borrador".
+export const obtenerTodasLasDietas = async (estado = null) => {
+  const params = {};
+
+  if (estado) {
+    params.estado = estado;
+  }
+
+  const respuesta = await api.get("/dietas", { params });
+
+  return respuesta.data;
 };
 
-// Obtiene una dieta por su identificador.
-export const obtenerDietaPorId = (idDieta) => {
-  return dietas.find(
-    (dieta) => dieta.id_dieta === Number(idDieta)
+// Obtiene las dietas guardadas y autorizadas
+// para el nutricionista autenticado.
+export const obtenerDietasAutorizadas = async () => {
+  const respuesta = await api.get("/dietas", {
+    params: {
+      estado: "guardado",
+      autorizadas: true,
+    },
+  });
+
+  return respuesta.data;
+};
+
+// Obtiene el detalle completo de una dieta.
+// Incluye los grupos nutricionales y las restricciones.
+export const obtenerDietaPorId = async (idDieta) => {
+  const respuesta = await api.get(`/dietas/${idDieta}`);
+
+  return respuesta.data;
+};
+
+
+// Crear una dieta nueva.
+export const crearDieta = async (datosDieta) => {
+  const respuesta = await api.post("/dietas", datosDieta);
+
+  return respuesta.data;
+};
+
+// Editar una dieta existente.
+export const actualizarDieta = async (id, datosDieta) => {
+  const respuesta = await api.put(`/dietas/${id}`, datosDieta);
+
+  return respuesta.data;
+};
+
+// Eliminar una dieta existente.
+// La API impide eliminar dietas que tengan menús asociados.
+export const eliminarDieta = async (idDieta) => {
+  const respuesta = await api.delete(`/dietas/${idDieta}`);
+
+  return respuesta.data;
+};
+
+// Asigna los nutricionistas que trabajarán con una dieta.
+export const asignarNutricionistasADieta = async (
+  idDieta,
+  idsNutricionista
+) => {
+  const { data } = await api.put(
+    `/dietas/${idDieta}/nutricionistas`,
+    {
+      ids_nutricionista: idsNutricionista,
+    }
   );
-};
 
-// Obtiene las dietas guardadas y asignadas al nutricionista.
-export const obtenerDietasAutorizadas = (idUsuario) => {
-  const idsDietas = atiende
-    .filter((relacion) => relacion.id_usuario === Number(idUsuario))
-    .map((relacion) => relacion.id_dieta);
-
-  return dietas.filter(
-    (dieta) =>
-      idsDietas.includes(dieta.id_dieta) &&
-      dieta.estado_dieta === "guardado"
-  );
-};
-
-
-
-/**
- * Obtiene los grupos nutricionales que debe cubrir una dieta.
- */
-export const obtenerGruposDeDieta = (idDieta) => {
-  // Buscamos las relaciones correspondientes a la dieta.
-  const relaciones = coberturaDietaGrupo.filter(
-    (relacion) => relacion.id_dieta === Number(idDieta)
-  );
-
-  // Obtenemos los datos completos de cada grupo nutricional.
-  return relaciones
-    .map((relacion) =>
-      gruposNutricionales.find(
-        (grupo) =>
-          grupo.id_grupo_nutricional === relacion.id_grupo_nutricional
-      )
-    )
-    .filter(Boolean);
-};
-
-
-export const obtenerRestriccionesDeDieta = (idDieta) => {
-  return restriccionesDietaAlimento
-    .filter(
-      (restriccion) =>
-        restriccion.id_dieta === Number(idDieta)
-    )
-    .map((restriccion) => {
-      const alimento = alimentos.find(
-        (alimento) =>
-          alimento.id_alimento === restriccion.id_alimento
-      );
-
-      return {
-        ...restriccion,
-        alimento,
-      };
-    })
-    .filter((restriccion) => restriccion.alimento);
-};
-
-export const obtenerMenusDeDieta = (idDieta) => {
-  return menus.filter(
-    (menu) => menu.id_dieta === Number(idDieta)
-  );
+  return data;
 };

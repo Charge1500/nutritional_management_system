@@ -1,21 +1,25 @@
+
 import { Card } from "../Card";
 import { Button } from "../Button";
 import { useNavigate } from "react-router-dom";
 import { Badge } from "../Badge";
 
+const TIPOS_PREPARACION = [
+  { value: "entrante", label: "Entrante" },
+  { value: "plato_fuerte", label: "Plato fuerte" },
+  { value: "bebida", label: "Bebida" },
+  { value: "postre", label: "Postre" },
+];
 // Componente que representa una tarjeta con la información de un alimento.
 export const FoodCard = ({ food }) => {
-
-  // Permite navegar a otra ruta de la aplicación.
   const navigate = useNavigate();
 
-  // Abre la página de detalles del alimento seleccionado.
+  // Abre los detalles del alimento seleccionado.
   const verDetalles = () => {
     navigate(`/nutricionista/alimentos/${food.id_alimento}`);
   };
 
   return (
-    // Reutilizamos Card para mantener el diseño común de las tarjetas.
     <Card className="flex h-full flex-col space-y-4">
 
       {/* Encabezado: nombre y estado del alimento */}
@@ -31,16 +35,16 @@ export const FoodCard = ({ food }) => {
         </div>
 
         <div className="shrink-0">
-          <Badge status={food.estado_alimento} />
+          <Badge status={food.estado} />
         </div>
       </div>
 
-      {/* Mostramos el identificador del alimento. */}
+      {/* Identificador */}
       <p className="text-sm text-content-muted">
         ID: {food.id_alimento}
       </p>
-       
-        {/* Indica si el alimento es simple o compuesto. */}
+
+      {/* Tipo de alimento */}
       <p className="text-sm text-content">
         Tipo de plato:{" "}
         <span className="font-medium">
@@ -48,22 +52,18 @@ export const FoodCard = ({ food }) => {
         </span>
       </p>
 
-      {/* Mostramos el tipo de preparación del alimento. */}
+      {/* Preparación */}
       <p className="text-sm text-content">
-        Tipo de preparación: {food.tipo_preparacion}
+        Tipo de preparación: {TIPOS_PREPARACION.find(
+      (tipo) => tipo.value === food.tipo_preparacion
+    )?.label ?? food.tipo_preparacion}
       </p>
 
-     
-      
-
-       {/* Mostramos el nivel calorico. */}
+      {/* Nivel calórico */}
       <p className="text-sm text-content">
         Nivel calórico: {food.nivel_calorico}
       </p>
 
-    
-
-      {/* El botón queda al final de la tarjeta. */}
       <div className="mt-auto pt-2">
         <Button
           variant="health"

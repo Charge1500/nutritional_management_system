@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.engine import Connection
 
 from app.core.deps import get_current_user, require_role
@@ -48,3 +48,13 @@ def update_group(
     if group is None:
         raise AppError(404, "NO_ENCONTRADO", "El grupo no existe.")
     return group
+
+@router.delete("/{group_id}", status_code=204)
+def delete_group(
+    group_id: int,
+    db: Connection = Depends(get_db),
+    user: dict = Depends(require_role("jefe")),  # solo el jefe
+):
+    if not grupo_service.delete_group(db, group_id):
+        raise AppError(404, "NO_ENCONTRADO", "El grupo no existe.")
+    return Response(status_code=204)

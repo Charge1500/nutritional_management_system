@@ -1,14 +1,16 @@
+
 import { useNavigate } from "react-router-dom";
 import { Card } from "../Card";
 
-export const GroupCard = ({ group, cantidadAlimentos }) => {
+export const GroupCard = ({ group }) => {
   const navigate = useNavigate();
 
-
+  // Datos que devuelve el backend
+  const cantidadAlimentos = group.cantidad_alimentos ?? 0;
+  const estaGuardado = group.estado === "guardado";
 
   return (
     <Card className="flex h-full flex-col gap-4">
-
       {/* Información principal del grupo */}
       <div>
         <div className="flex items-start justify-between gap-3">
@@ -18,19 +20,17 @@ export const GroupCard = ({ group, cantidadAlimentos }) => {
 
           <span
             className={`rounded-full px-3 py-1 text-xs font-medium ${
-              group.estado_grupo === "guardado"
+              estaGuardado
                 ? "bg-green-100 text-green-700"
                 : "bg-amber-100 text-amber-700"
             }`}
           >
-            {group.estado_grupo === "guardado"
-              ? "Guardado"
-              : "Borrador"}
+            {estaGuardado ? "Guardado" : "Borrador"}
           </span>
         </div>
 
         <p className="mt-2 text-sm text-content-muted">
-          {group.descripcion}
+          {group.descripcion || "Sin descripción"}
         </p>
       </div>
 
@@ -50,7 +50,6 @@ export const GroupCard = ({ group, cantidadAlimentos }) => {
 
       {/* Acciones */}
       <div className="mt-auto flex flex-wrap gap-2">
-
         <button
           type="button"
           onClick={() =>
@@ -60,9 +59,6 @@ export const GroupCard = ({ group, cantidadAlimentos }) => {
         >
           Ver detalles
         </button>
-
-       
-
       </div>
     </Card>
   );

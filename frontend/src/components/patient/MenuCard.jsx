@@ -1,43 +1,86 @@
-// src/components/patient/MenuCard.jsx
+
 import { Card } from "../Card";
 import { Button } from "../Button";
 import { useNavigate } from "react-router-dom";
-import { obtenerAlimentosDeMenu } from "../../services/menuService";
 
-// Componente que representa un menú asignado al paciente.
-// Recibe la asignación (con menú y dieta ya enriquecidos) como prop.
-export const MenuCard = ({ asignacion }) => {
+// Componente visual de un menú asignado.
+// Recibe la asignación, sus alimentos y sus consumos.
+export const MenuCard = ({
+  asignacion,
+  alimentos = [],
+  consumos = [],
+}) => {
   const navigate = useNavigate();
 
-  // Desestructuramos los datos de la asignación.
-  // OJO: el mock nuevo usa `estado_asignacion` en vez de `completado`.
-  const { id_asignacion, menu, dieta, fecha_asignacion, estado_asignacion } =
-    asignacion;
+  const {
+    id_asignacion,
+    menu,
+    dieta,
+    fecha_asignacion,
+  } = asignacion;
 
-  // Si por alguna razón no hay menú asociado, mostramos un aviso.
   if (!menu) {
     return (
       <Card className="space-y-4">
-        <p className="text-sm text-content-muted">Menú no encontrado.</p>
+        <p className="text-sm text-content-muted">
+          Menú no encontrado.
+        </p>
       </Card>
     );
   }
 
-  // Obtenemos los alimentos que componen el menú.
-  const alimentosDelMenu = obtenerAlimentosDeMenu(menu.id_menu);
+  // Buscamos el consumo correspondiente a cada alimento.
+  const alimentosConConsumo = alimentos.map((alimento) => {
+    const consumo = consumos.find(
+      (c) =>
+        Number(c.id_alimento) ===
+        Number(alimento.id_alimento)
+    );
 
-  // Determinamos si el menú ya fue consumido.
-  const estaConsumido = estado_asignacion === "consumido";
+    return {
+      ...alimento,
+      resultado: consumo?.resultado || null,
+    };
+  });
 
-  // Navega a la pantalla de registro de consumo con el id de la asignación.
+  // Calculamos el progreso del menú.
+  const totalAlimentos = alimentos.length;
+
+  const totalRegistrados = alimentosConConsumo.filter(
+    (a) => a.resultado !== null
+  ).length;
+
+  const totalRechazados = alimentosConConsumo.filter(
+    (a) => a.resultado === "rechazado"
+  ).length;
+
+  const todosRegistrados =
+    totalAlimentos > 0 &&
+    totalRegistrados === totalAlimentos;
+
+  // Determinamos el estado general.
+  let estado = "Pendiente";
+  let colorEstado = "bg-yellow-100 text-yellow-700";
+
+  if (totalRechazados > 0) {
+    estado = "Con rechazos";
+    colorEstado = "bg-red-100 text-red-700";
+  } else if (todosRegistrados) {
+    estado = "Aceptado";
+    colorEstado = "bg-green-100 text-green-700";
+  } else if (totalRegistrados > 0) {
+    estado = "En progreso";
+    colorEstado = "bg-blue-100 text-blue-700";
+  }
+
   const registrarConsumo = () => {
     navigate(`/paciente/consumo?idAsignacion=${id_asignacion}`);
-
   };
 
   return (
     <Card className="space-y-4">
-      {/* Cabecera: nombre del menú y estado */}
+
+      {/* Cabecera */}
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="text-lg font-semibold text-content">
@@ -51,55 +94,103 @@ export const MenuCard = ({ asignacion }) => {
           )}
         </div>
 
-        {/* Etiqueta de estado (consumido / pendiente) */}
         <span
-          className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
-            estaConsumido
-              ? "bg-green-100 text-green-700"
-              : "bg-yellow-100 text-yellow-700"
-          }`}
+          className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${colorEstado}`}
         >
-          {estaConsumido ? "Consumido" : "Pendiente"}
+          {estado}
         </span>
       </div>
 
-      {/* Alimentos del menú */}
+      {/* Progreso */}
+      <div>
+        <div className="flex justify-between text-xs text-content-muted">
+          <span>Progreso del registro</span>
+          <span>
+            {totalRegistrados}/{totalAlimentos}
+          </span>
+        </div>
+
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-100">
+          <div
+            className="h-full rounded-full bg-health-500 transition-all"
+            style={{
+              width: `${
+                totalAlimentos > 0
+                  ? (totalRegistrados / totalAlimentos) * 100
+                  : 0
+              }%`,
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Alimentos */}
       <div>
         <p className="text-xs font-medium uppercase tracking-wider text-content-muted">
           Alimentos
         </p>
 
-        <ul className="mt-2 space-y-1 text-sm text-content">
-          {alimentosDelMenu.map((alimento) => (
-            <li key={alimento.id_alimento}>
-              · {alimento.nombre_alimento}
-              {alimento.cantidad && (
-                <span className="text-content-muted">
-                  {" "}
-                  ({alimento.cantidad} {alimento.unidad_medida})
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+        {alimentosConConsumo.length === 0 ? (
+          <p className="mt-2 text-sm text-content-muted">
+            No hay alimentos registrados para este menú.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-3">
+            {alimentosConConsumo.map((alimento) => (
+              <li
+                key={alimento.id_alimento}
+                className="flex items-center justify-between gap-3"
+              >
+                <div className="text-sm text-content">
+                  <p>{alimento.nombre_alimento}</p>
+
+                  {alimento.cantidad != null && (
+                    <p className="text-xs text-content-muted">
+                      {alimento.cantidad} {alimento.unidad_medida}
+                    </p>
+                  )}
+                </div>
+
+                {alimento.resultado === "aceptado" ? (
+                  <span className="text-xs font-medium text-green-700">
+                    Aceptado
+                  </span>
+                ) : alimento.resultado === "rechazado" ? (
+                  <span className="text-xs font-medium text-red-700">
+                    Rechazado
+                  </span>
+                ) : (
+                  <span className="text-xs text-content-muted">
+                    Pendiente
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
-      {/* Fecha de asignación */}
+      {/* Fecha */}
       <p className="text-sm text-content-muted">
         Asignado el {fecha_asignacion}
       </p>
 
-      {/* Botón de acción */}
-      <div className="mt-auto pt-2">
+      {/* Acción */}
+      <div className="pt-2">
         <Button
           variant="health"
           onClick={registrarConsumo}
           className="w-full"
-          disabled={estaConsumido}
+          disabled={alimentos.length === 0}
         >
-          {estaConsumido ? "Ya consumido" : "Registrar consumo"}
+          {todosRegistrados
+            ? "Revisar consumos"
+            : totalRegistrados > 0
+              ? "Continuar registro"
+              : "Registrar consumo"}
         </Button>
       </div>
+
     </Card>
   );
 };

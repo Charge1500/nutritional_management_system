@@ -1,71 +1,89 @@
+import { api } from "./api";
 
-import {
-  alimentos,
-  gruposNutricionales,
-  alimentosGruposNutricionales,
-} from "../data/mockData";
+// Obtener todos los grupos nutricionales guardados desde el backend.
 
-// Obtener todos los grupos nutricionales guardados.
-export const obtenerGruposNutricionales = () => {
-  return gruposNutricionales.filter(
-    (grupo) => grupo.estado_grupo === "guardado"
-  );
-};
+export const obtenerGruposNutricionales = async () => {
+  const [respuestaBorradores, respuestaGuardados] =
+    await Promise.all([
+      api.get("/grupos", {
+        params: {
+          estado: "borrador",
+        },
+      }),
 
-// Obtener un grupo nutricional por su identificador.
-export const obtenerGrupoPorId = (idGrupo) => {
-  return gruposNutricionales.find(
-    (grupo) =>
-      grupo.id_grupo_nutricional === Number(idGrupo)
-  );
-};
+      api.get("/grupos", {
+        params: {
+          estado: "guardado",
+        },
+      }),
+    ]);
 
-// Obtener todos los grupos con la cantidad de alimentos asociados.
-export const obtenerGruposConCantidadAlimentos = () => {
-  return gruposNutricionales.map((grupo) => {
-    const cantidadAlimentos = alimentosGruposNutricionales.filter(
-      (relacion) =>
-        relacion.id_grupo_nutricional ===
-        grupo.id_grupo_nutricional
-    ).length;
+  const borradores = respuestaBorradores.data;
+  const guardados = respuestaGuardados.data;
 
-    return {
-      ...grupo,
-      cantidadAlimentos,
-    };
-  });
-};
+  // Combinar los grupos de ambos estados.
+  const todosLosGrupos = [
+    ...borradores,
+    ...guardados,
+  ];
 
-// Obtener los alimentos asociados a un grupo nutricional.
-export const obtenerAlimentosDeGrupo = (idGrupo) => {
-  const relaciones = alimentosGruposNutricionales.filter(
-    (relacion) =>
-      relacion.id_grupo_nutricional === Number(idGrupo)
+  // Evitar duplicados por ID, por seguridad.
+  const gruposUnicos = Array.from(
+    new Map(
+      todosLosGrupos.map((grupo) => [
+        grupo.id_grupo_nutricional,
+        grupo,
+      ])
+    ).values()
   );
 
-  return relaciones
-    .map((relacion) =>
-      alimentos.find(
-        (alimento) =>
-          alimento.id_alimento === relacion.id_alimento
-      )
-    )
-    .filter(Boolean);
+  return gruposUnicos;
 };
-// Obtener los grupos nutricionales a los que pertenece un alimento.
-export const obtenerGruposDeAlimento = (idAlimento) => {
-  const relaciones = alimentosGruposNutricionales.filter(
-    (relacion) =>
-      relacion.id_alimento === Number(idAlimento)
-  );
 
-  return relaciones
-    .map((relacion) =>
-      gruposNutricionales.find(
-        (grupo) =>
-          grupo.id_grupo_nutricional ===
-          relacion.id_grupo_nutricional
-      )
-    )
-    .filter(Boolean);
+
+ // Obtener un grupo nutricional por su identificador.
+export const obtenerGrupoPorId = async (idGrupo) => {
+  const response = await api.get(`/grupos/${idGrupo}`);
+
+  return response.data;
+};
+
+/**
+ * Crea un grupo nutricional.
+ *
+ * @param {Object} grupo
+ * @param {string} grupo.nombre_grupo
+ * @param {string} grupo.descripcion
+ * @param {string} grupo.estado
+ * @returns {Promise<Object>}
+ */
+export const crearGrupoNutricional = async (grupo) => {
+  const { data } = await api.post("/grupos", grupo);
+
+  return data;
+};
+
+/**
+ * Actualiza un grupo nutricional existente.
+ *
+ * @param {number|string} id
+ * @param {Object} grupo
+ * @returns {Promise<Object>}
+ */
+export const actualizarGrupoNutricional = async (id, grupo) => {
+  const { data } = await api.put(`/grupos/${id}`, grupo);
+
+  return data;
+};
+
+/**
+ * Elimina un grupo nutricional.
+ *
+ * @param {number|string} idGrupo
+ * @returns {Promise<Object>}
+ */
+export const eliminarGrupoNutricional = async (idGrupo) => {
+  const { data } = await api.delete(`/grupos/${idGrupo}`);
+
+  return data;
 };

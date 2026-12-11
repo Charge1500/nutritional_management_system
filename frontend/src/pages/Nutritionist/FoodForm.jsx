@@ -1,417 +1,417 @@
-import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+
+import FoodBasicInfo from "../../components/nutritionist/FoodBasicInfo";
+import FoodGroupSelector from "../../components/nutritionist/FoodGroupSelector";
+import FoodCompositionSection from "../../components/nutritionist/FoodComposition";
 
 import {
- 
   obtenerAlimentos,
   obtenerAlimentoPorId,
- 
+  crearAlimento,
+  actualizarAlimento,
 } from "../../services/foodService";
 
-import{
-  obtenerGruposNutricionales,
-   obtenerGruposDeAlimento,
-} from "../../services/nutritionalGroupService"
+import { obtenerGruposNutricionales } from "../../services/nutritionalGroupService";
 
-import { Input } from "../../components/Input";
-import { Select } from "../../components/Select";
-import { Button } from "../../components/Button";
-import { Card } from "../../components/Card";
+const ESTADOS_ALIMENTO = {
+  BORRADOR: "borrador",
+  GUARDADO: "guardado",
+};
+
+// Campos del backend que ya tienen un sitio propio en el formulario.
+const CAMPOS_CON_CONTROL = [
+  "nombre_alimento",
+  "tipo_preparacion",
+  "nivel_calorico",
+  "ids_ingredientes",
+  "id_grupo_nutricional",
+];
+
+// Convierte cualquier error de axios en un objeto con forma fija.
+const obtenerErrorApi = (error) => {
+  // Sin respuesta: red caída, CORS o servidor apagado.
+  if (!error.response) {
+    return {
+      codigo: "SIN_CONEXION",
+      mensaje: "No se pudo conectar con el servidor.",
+      campos: {},
+    };
+  }
+
+  const datos = error.response.data;
+
+  return {
+    codigo: datos?.codigo ?? "ERROR_DESCONOCIDO",
+    mensaje:
+      datos?.mensaje ?? "Ha ocurrido un error al procesar la solicitud.",
+    campos:
+      datos?.campos && typeof datos.campos === "object" ? datos.campos : {},
+  };
+};
+
+// Muestra el error de un campo (no pinta nada si no hay mensaje).
+const ErrorCampo = ({ mensaje }) =>
+  mensaje ? <p className="mt-2 text-sm text-red-600">{mensaje}</p> : null;
 
 export const FoodForm = () => {
+  const { id } = useParams();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
 
-  // Detectar si estamos creando o editando un alimento.
-  const idAlimento = searchParams.get("id");
-  const modoEdicion = idAlimento !== null;
+  const esEdicion = Boolean(id);
 
-  const alimentoEditar = modoEdicion
-    ? obtenerAlimentoPorId(Number(idAlimento))
-    : null;
-
-  const gruposNutricionales = obtenerGruposNutricionales();
-  const alimentosDisponibles = obtenerAlimentos();
-
-  // Inicializar los datos generales del formulario.
-  const [formData, setFormData] = useState(() => ({
-    nombre_alimento: alimentoEditar?.nombre_alimento ?? "",
-    tipo_preparacion: alimentoEditar?.tipo_preparacion ?? "",
-    nivel_calorico: alimentoEditar?.nivel_calorico ?? "",
-    tipo_plato: alimentoEditar?.tipo_plato ?? "simple",
-    detalles_alimento: alimentoEditar?.detalles_alimento ?? "",
-  }));
-
-  // Inicializar los grupos seleccionados desde el servicio.
-  // Los identificadores correctos son id_grupo_nutricional.
-  const [gruposSeleccionados, setGruposSeleccionados] = useState(() => {
-    if (!modoEdicion || !alimentoEditar) {
-      return [];
-    }
-
-    return obtenerGruposDeAlimento(Number(idAlimento)).map(
-      (grupo) => grupo.id_grupo_nutricional
-    );
+  const [formulario, setFormulario] = useState({
+    nombre_alimento: "",
+    tipo_alimento: "simple",
+    tipo_preparacion: "",
+    nivel_calorico: "",
+    id_grupo_nutricional: "",
+    ids_ingredientes: [],
   });
 
-  // Ingredientes de un alimento compuesto.
-  const [ingredientes, setIngredientes] = useState([]);
-  const [ingredienteSeleccionado, setIngredienteSeleccionado] = useState("");
-  const [cantidadIngrediente, setCantidadIngrediente] = useState("");
-  const [unidadIngrediente, setUnidadIngrediente] = useState("g");
+  const [estadoOriginal, setEstadoOriginal] = useState(null);
+  const [alimentosDisponibles, setAlimentosDisponibles] = useState([]);
+  const [gruposDisponibles, setGruposDisponibles] = useState([]);
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
+  const [cargando, setCargando] = useState(true);
+  const [guardando, setGuardando] = useState(false);
 
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
+  const [errorCarga, setErrorCarga] = useState(null);
+  const [errorApi, setErrorApi] = useState(null);
+  const [erroresValidacion, setErroresValidacion] = useState({});
+
+  // Actualizar un campo y limpiar su error mientras el usuario lo corrige.
+  const actualizarCampo = (campo, valor) => {
+    setFormulario((anterior) => ({
+      ...anterior,
+      [campo]: valor,
     }));
-  };
 
-  // Seleccionar o deseleccionar un grupo nutricional.
-  const manejarGrupo = (idGrupo) => {
-    const id = Number(idGrupo);
-
-    setGruposSeleccionados((prev) =>
-      prev.includes(id)
-        ? prev.filter((idSeleccionado) => idSeleccionado !== id)
-        : [...prev, id]
-    );
-  };
-
-  // Para los alimentos compuestos, mostrar solo alimentos simples
-  // como ingredientes, evitando que un compuesto se incluya a sí mismo.
-  const alimentosSimples = alimentosDisponibles.filter(
-    (alimento) =>
-      alimento.tipo_plato === "simple" &&
-      alimento.id_alimento !== Number(idAlimento)
-  );
-
-  const agregarIngrediente = () => {
-    if (!ingredienteSeleccionado || cantidadIngrediente === "") {
-      return;
-    }
-
-    const cantidad = Number(cantidadIngrediente);
-
-    if (!Number.isFinite(cantidad) || cantidad <= 0) {
-      return;
-    }
-
-    const idIngrediente = Number(ingredienteSeleccionado);
-
-    if (
-      ingredientes.some(
-        (ingrediente) => ingrediente.id_alimento === idIngrediente
-      )
-    ) {
-      return;
-    }
-
-    setIngredientes((prev) => [
-      ...prev,
-      {
-        id_alimento: idIngrediente,
-        cantidad,
-        unidad_medida: unidadIngrediente,
-      },
-    ]);
-
-    setIngredienteSeleccionado("");
-    setCantidadIngrediente("");
-    setUnidadIngrediente("g");
-  };
-
-  const eliminarIngrediente = (idIngrediente) => {
-    setIngredientes((prev) =>
-      prev.filter(
-        (ingrediente) => ingrediente.id_alimento !== idIngrediente
-      )
-    );
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-
-    // Todavía falta conectar aquí las funciones de creación y actualización
-    // del servicio para guardar los cambios en los datos.
-    console.log({
-      ...formData,
-      gruposSeleccionados,
-      ingredientes,
+    setErroresValidacion((anterior) => {
+      if (!anterior[campo]) return anterior;
+  const resto = { ...anterior };
+  delete resto[campo];
+      return resto;
     });
   };
 
+  // Cargar alimentos, grupos y, si corresponde, el alimento que se edita.
+  useEffect(() => {
+    let componenteActivo = true;
+
+    const cargarDatos = async () => {
+      try {
+        setCargando(true);
+        setErrorCarga(null);
+
+        const [alimentos, grupos, alimentoActual] = await Promise.all([
+          obtenerAlimentos(),
+          obtenerGruposNutricionales(),
+          esEdicion ? obtenerAlimentoPorId(id) : Promise.resolve(null),
+        ]);
+
+        if (!componenteActivo) return;
+
+      
+        console.log("FoodForm -> id:", id, "| esEdicion:", esEdicion);
+        console.log("FoodForm -> alimentoActual:", alimentoActual);
+
+        // En edición, si el alimento no llegó, avisar en vez de mostrar
+        // un formulario vacío.
+        if (esEdicion && !alimentoActual) {
+          setErrorCarga({
+            codigo: "NO_ENCONTRADO",
+            mensaje: "No se pudo cargar el alimento a editar.",
+            campos: {},
+          });
+          return;
+        }
+
+        // No permitir que el alimento se seleccione como ingrediente de sí mismo.
+        const alimentosFiltrados = alimentos.filter(
+          (alimento) => Number(alimento.id_alimento) !== Number(id)
+        );
+
+        setAlimentosDisponibles(alimentosFiltrados);
+        setGruposDisponibles(grupos);
+
+        if (alimentoActual) {
+          setEstadoOriginal(alimentoActual.estado ?? null);
+
+          setFormulario({
+            nombre_alimento: alimentoActual.nombre_alimento ?? "",
+            tipo_alimento: alimentoActual.tipo_alimento ?? "simple",
+            tipo_preparacion: alimentoActual.tipo_preparacion ?? "",
+            nivel_calorico: alimentoActual.nivel_calorico ?? "",
+            // El detalle puede traer el grupo suelto o anidado.
+            id_grupo_nutricional:
+              alimentoActual.id_grupo_nutricional ??
+              alimentoActual.grupo?.id_grupo_nutricional ??
+              "",
+            ids_ingredientes:
+              alimentoActual.ingredientes?.map(
+                (ingrediente) => ingrediente.id_alimento
+              ) ?? [],
+          });
+        }
+      } catch (error) {
+        if (!componenteActivo) return;
+
+        setErrorCarga(obtenerErrorApi(error));
+      } finally {
+        if (componenteActivo) {
+          setCargando(false);
+        }
+      }
+    };
+
+    cargarDatos();
+
+    return () => {
+      componenteActivo = false;
+    };
+  }, [id, esEdicion]);
+
+  // Solo validaciones de comodidad (campos vacíos).
+  // Las reglas de negocio las valida el backend.
+  const validarFormulario = () => {
+    const errores = {};
+
+    if (!formulario.nombre_alimento.trim()) {
+      errores.nombre_alimento = "El nombre es obligatorio.";
+    }
+
+    if (!formulario.tipo_preparacion) {
+      errores.tipo_preparacion = "Selecciona un tipo de preparación.";
+    }
+
+    if (!formulario.nivel_calorico) {
+      errores.nivel_calorico = "Selecciona un nivel calórico.";
+    }
+
+    if (!formulario.id_grupo_nutricional) {
+      errores.id_grupo_nutricional = "Selecciona un grupo nutricional.";
+    }
+
+    if (
+      formulario.tipo_alimento === "compuesto" &&
+      formulario.ids_ingredientes.length === 0
+    ) {
+      errores.ids_ingredientes = "Selecciona al menos un ingrediente.";
+    }
+
+    setErroresValidacion(errores);
+
+    return Object.keys(errores).length === 0;
+  };
+
+  // Crear o actualizar el alimento.
+  const guardarAlimento = async (estado) => {
+    setErrorApi(null);
+    setErroresValidacion({});
+
+    if (!validarFormulario()) return;
+
+    const datosAlimento = {
+      nombre_alimento: formulario.nombre_alimento.trim(),
+      tipo_alimento: formulario.tipo_alimento,
+      tipo_preparacion: formulario.tipo_preparacion,
+      nivel_calorico: formulario.nivel_calorico,
+      id_grupo_nutricional: Number(formulario.id_grupo_nutricional),
+      estado,
+    };
+
+    // El backend rechaza ids_ingredientes en alimentos simples.
+    if (formulario.tipo_alimento === "compuesto") {
+      datosAlimento.ids_ingredientes =
+        formulario.ids_ingredientes.map(Number);
+    }
+
+    try {
+      setGuardando(true);
+
+      if (esEdicion) {
+        await actualizarAlimento(id, datosAlimento);
+      } else {
+        await crearAlimento(datosAlimento);
+      }
+
+      navigate(-1);
+    } catch (error) {
+      const errorProcesado = obtenerErrorApi(error);
+
+      // Errores por campo (422): se muestran junto a cada control.
+      const erroresCampo = { ...errorProcesado.campos };
+
+      // Error de negocio que corresponde a un campo concreto.
+      if (errorProcesado.codigo === "ALIMENTO_DUPLICADO") {
+        erroresCampo.nombre_alimento =
+          "Ya existe un alimento con ese nombre.";
+      }
+
+      setErroresValidacion(erroresCampo);
+      setErrorApi(errorProcesado);
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  if (cargando) {
+    return (
+      <div className="py-12 text-center text-content-muted">
+        Cargando información del alimento...
+      </div>
+    );
+  }
+
+  if (errorCarga) {
+    return (
+      <div className="rounded-xl border border-red-200 bg-red-50 p-5">
+        <p className="font-medium text-red-700">{errorCarga.mensaje}</p>
+        <p className="mt-1 text-sm text-red-600">
+          Código: {errorCarga.codigo}
+        </p>
+      </div>
+    );
+  }
+
+  // Un alimento ya guardado no vuelve a borrador.
+  const esGuardado =
+    esEdicion && estadoOriginal === ESTADOS_ALIMENTO.GUARDADO;
+
+  // Errores del backend que no tienen un control propio en pantalla.
+  const erroresSinControl = errorApi
+    ? Object.entries(errorApi.campos).filter(
+        ([campo]) => !CAMPOS_CON_CONTROL.includes(campo)
+      )
+    : [];
+
+  // Si el error ya se mostró junto a un campo, no repetirlo en el banner.
+  const errorYaMostradoEnCampo = errorApi?.codigo === "ALIMENTO_DUPLICADO";
+
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
+    <div className="mx-auto max-w-3xl space-y-6 pb-10">
       <div>
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          className="mb-3 text-sm font-medium text-health-600 hover:underline"
+        >
+          ← Regresar
+        </button>
+
         <h1 className="text-2xl font-bold text-content">
-          {modoEdicion ? "Editar alimento" : "Crear alimento"}
+          {esEdicion ? "Editar alimento" : "Registrar alimento"}
         </h1>
 
-        <p className="mt-1 text-sm text-content/70">
-          {modoEdicion
-            ? "Modifica la información del alimento."
-            : "Completa la información para registrar un alimento."}
+        <p className="mt-1 text-sm text-content-muted">
+          {esEdicion
+            ? `Estado actual: ${esGuardado ? "Publicado" : "Borrador"}.`
+            : "Completa la información necesaria para registrar el alimento."}
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Información general */}
-        <Card>
-          <div className="space-y-5 p-5">
-            <h2 className="text-lg font-semibold text-content">
-              Información general
-            </h2>
+      {/* Información básica */}
+      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+        <FoodBasicInfo
+          nombreAlimento={formulario.nombre_alimento}
+          tipoPreparacion={formulario.tipo_preparacion}
+          nivelCalorico={formulario.nivel_calorico}
+          onNombreChange={(valor) => actualizarCampo("nombre_alimento", valor)}
+          onTipoPreparacionChange={(valor) =>
+            actualizarCampo("tipo_preparacion", valor)
+          }
+          onNivelCaloricoChange={(valor) =>
+            actualizarCampo("nivel_calorico", valor)
+          }
+        />
 
-            <Input
-              id="nombre_alimento"
-              name="nombre_alimento"
-              label="Nombre del alimento"
-              value={formData.nombre_alimento}
-              onChange={handleChange}
-              placeholder="Ej. Arroz blanco"
-              required
-            />
+        <ErrorCampo mensaje={erroresValidacion.nombre_alimento} />
+        <ErrorCampo mensaje={erroresValidacion.tipo_preparacion} />
+        <ErrorCampo mensaje={erroresValidacion.nivel_calorico} />
+      </div>
 
-            <div className="grid gap-5 sm:grid-cols-2">
-              <Select
-                id="tipo_preparacion"
-                name="tipo_preparacion"
-                label="Tipo de preparación"
-                value={formData.tipo_preparacion}
-                onChange={handleChange}
-                options={[
-                  { value: "crudo", label: "Crudo" },
-                  { value: "hervido", label: "Hervido" },
-                  { value: "asado", label: "Asado" },
-                  { value: "frito", label: "Frito" },
-                  { value: "horneado", label: "Horneado" },
-                  { value: "vapor", label: "Al vapor" },
-                  { value: "otro", label: "Otro" },
-                ]}
-                required
-              />
+      {/* Composición e ingredientes */}
+      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+        <FoodCompositionSection
+          tipoAlimento={formulario.tipo_alimento}
+          idsIngredientes={formulario.ids_ingredientes}
+          alimentosDisponibles={alimentosDisponibles}
+          onTipoAlimentoChange={(valor) =>
+            actualizarCampo("tipo_alimento", valor)
+          }
+          onIngredientesChange={(valor) =>
+            actualizarCampo("ids_ingredientes", valor)
+          }
+        />
 
-              <Select
-                id="nivel_calorico"
-                name="nivel_calorico"
-                label="Nivel calórico"
-                value={formData.nivel_calorico}
-                onChange={handleChange}
-                options={[
-                  { value: "bajo", label: "Bajo" },
-                  { value: "medio", label: "Medio" },
-                  { value: "alto", label: "Alto" },
-                ]}
-                required
-              />
-            </div>
+        <ErrorCampo mensaje={erroresValidacion.ids_ingredientes} />
+      </div>
 
-            <Select
-              id="tipo_plato"
-              name="tipo_plato"
-              label="Tipo de alimento"
-              value={formData.tipo_plato}
-              onChange={handleChange}
-              options={[
-                { value: "simple", label: "Simple" },
-                { value: "compuesto", label: "Compuesto" },
-              ]}
-              required
-            />
+      {/* Grupo nutricional */}
+      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+        <FoodGroupSelector
+          gruposDisponibles={gruposDisponibles}
+          idGrupoSeleccionado={formulario.id_grupo_nutricional}
+          onGrupoChange={(valor) =>
+            actualizarCampo("id_grupo_nutricional", valor)
+          }
+        />
 
-            <div>
-              <label
-                htmlFor="detalles_alimento"
-                className="mb-2 block text-sm font-medium text-content"
-              >
-                Detalles del alimento
-              </label>
+        <ErrorCampo mensaje={erroresValidacion.id_grupo_nutricional} />
+      </div>
 
-              <textarea
-                id="detalles_alimento"
-                name="detalles_alimento"
-                value={formData.detalles_alimento}
-                onChange={handleChange}
-                placeholder="Descripción u observaciones del alimento..."
-                rows={3}
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-content outline-none focus:ring-2 focus:ring-food"
-              />
-            </div>
-          </div>
-        </Card>
+      {/* Banner general: errores de negocio, de red y campos sin control */}
+      {errorApi && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-4"
+        >
+          <p className="font-medium text-red-700">
+            {errorYaMostradoEnCampo
+              ? "Revisa los campos marcados."
+              : errorApi.mensaje}
+          </p>
 
-        {/* Grupos nutricionales */}
-        <Card>
-          <div className="space-y-4 p-5">
-            <div>
-              <h2 className="text-lg font-semibold text-content">
-                Grupos nutricionales
-              </h2>
-
-              <p className="mt-1 text-sm text-content/70">
-                Selecciona los grupos a los que pertenece este alimento.
-              </p>
-            </div>
-
-            {gruposNutricionales.length === 0 ? (
-              <p className="text-sm text-content/70">
-                No hay grupos nutricionales disponibles.
-              </p>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                {gruposNutricionales.map((grupo) => {
-                  const idGrupo = Number(grupo.id_grupo_nutricional);
-                  const seleccionado = gruposSeleccionados.includes(idGrupo);
-
-                  return (
-                    <label
-                      key={idGrupo}
-                      className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition ${
-                        seleccionado
-                          ? "border-food bg-food/10"
-                          : "border-border hover:bg-surface"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={seleccionado}
-                        onChange={() => manejarGrupo(idGrupo)}
-                        className="mt-1 accent-orange-600"
-                      />
-
-                      <span className="text-sm font-medium text-content">
-                        {grupo.nombre_grupo}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-
-            <p className="text-sm text-content/70">
-              Grupos seleccionados: {gruposSeleccionados.length}
+          {erroresSinControl.map(([campo, mensaje]) => (
+            <p key={campo} className="mt-1 text-sm text-red-600">
+              {campo === "_" ? "" : `${campo}: `}
+              {String(mensaje)}
             </p>
-          </div>
-        </Card>
+          ))}
 
-        {/* Ingredientes de un alimento compuesto */}
-        {formData.tipo_plato === "compuesto" && (
-          <Card>
-            <div className="space-y-5 p-5">
-              <div>
-                <h2 className="text-lg font-semibold text-content">
-                  Ingredientes
-                </h2>
+          <p className="mt-1 text-xs text-red-600">
+            Código: {errorApi.codigo}
+          </p>
+        </div>
+      )}
 
-                <p className="mt-1 text-sm text-content/70">
-                  Añade los alimentos simples que forman parte de esta
-                  preparación.
-                </p>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Select
-                  id="ingrediente"
-                  label="Alimento"
-                  value={ingredienteSeleccionado}
-                  onChange={(e) => setIngredienteSeleccionado(e.target.value)}
-                  options={alimentosSimples.map((alimento) => ({
-                    value: String(alimento.id_alimento),
-                    label: alimento.nombre_alimento,
-                  }))}
-                />
-
-                <div className="grid grid-cols-2 gap-3">
-                  <Input
-                    id="cantidad_ingrediente"
-                    label="Cantidad"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={cantidadIngrediente}
-                    onChange={(e) => setCantidadIngrediente(e.target.value)}
-                    placeholder="Ej. 100"
-                  />
-
-                  <Select
-                    id="unidad_ingrediente"
-                    label="Unidad"
-                    value={unidadIngrediente}
-                    onChange={(e) => setUnidadIngrediente(e.target.value)}
-                    options={[
-                      { value: "g", label: "g" },
-                      { value: "ml", label: "ml" },
-                      { value: "unidades", label: "Unidades" },
-                      { value: "porciones", label: "Porciones" },
-                    ]}
-                  />
-                </div>
-              </div>
-
-              <Button type="button" onClick={agregarIngrediente}>
-                Agregar ingrediente
-              </Button>
-
-              {ingredientes.length > 0 && (
-                <div className="space-y-3">
-                  <h3 className="font-medium text-content">
-                    Ingredientes añadidos
-                  </h3>
-
-                  {ingredientes.map((ingrediente) => {
-                    const alimento = alimentosDisponibles.find(
-                      (item) =>
-                        item.id_alimento === ingrediente.id_alimento
-                    );
-
-                    return (
-                      <div
-                        key={ingrediente.id_alimento}
-                        className="flex items-center justify-between gap-4 rounded-lg border border-border p-3"
-                      >
-                        <div>
-                          <p className="font-medium text-content">
-                            {alimento?.nombre_alimento ??
-                              "Alimento no encontrado"}
-                          </p>
-
-                          <p className="text-sm text-content/70">
-                            {ingrediente.cantidad}{" "}
-                            {ingrediente.unidad_medida}
-                          </p>
-                        </div>
-
-                        <Button
-                          type="button"
-                          onClick={() =>
-                            eliminarIngrediente(ingrediente.id_alimento)
-                          }
-                        >
-                          Eliminar
-                        </Button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </Card>
+      {/* Acciones */}
+      <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
+        {!esGuardado && (
+          <button
+            type="button"
+            disabled={guardando}
+            onClick={() => guardarAlimento(ESTADOS_ALIMENTO.BORRADOR)}
+            className="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-medium text-content transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Guardar como borrador
+          </button>
         )}
 
-        {/* Acciones */}
-        <div className="flex flex-wrap justify-end gap-3">
-          <Button type="button" onClick={() => navigate(-1)}>
-            Cancelar
-          </Button>
-
-          <Button type="submit">
-            {modoEdicion ? "Guardar cambios" : "Crear alimento"}
-          </Button>
-        </div>
-      </form>
+        <button
+          type="button"
+          disabled={guardando}
+          onClick={() => guardarAlimento(ESTADOS_ALIMENTO.GUARDADO)}
+          className="rounded-lg bg-health-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-health-700 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {guardando
+            ? "Guardando..."
+            : esGuardado
+            ? "Guardar cambios"
+            : "Publicar"}
+        </button>
+      </div>
     </div>
   );
 };

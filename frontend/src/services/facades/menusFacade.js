@@ -1,51 +1,16 @@
-import { obtenerUsuarioPorId } from "../userService";
-import {
-  obtenerMenuPorId,
-  obtenerAlimentosDeMenu
-} from "../menuService";
-import {
-  obtenerDietaPorId,
-  obtenerGruposDeDieta,
-} from "../dietService";
-import {
-  obtenerGruposDeAlimento,
-} from "../nutritionalGroupService";
 
-export const obtenerDetallesMenu = (idMenu) => {
-  // 1. Obtener el menú.
-  const menu = obtenerMenuPorId(idMenu);
+import { obtenerMenuPorId } from "../menuService";
+import { obtenerDietaPorId } from "../dietService";
 
-  // Si no existe, no tiene sentido continuar.
-  if (!menu) return null;
+// Obtiene toda la información necesaria para mostrar
+// los detalles de un menú y su dieta asociada.
+export const obtenerDetallesMenu = async (idMenu) => {
+  const menu = await obtenerMenuPorId(idMenu);
 
-  // 2. Obtener el nutricionista que creó el menú.
-  const creador = obtenerUsuarioPorId(
-    menu.id_usuario_creador
-  );
+  const dieta = await obtenerDietaPorId(menu.id_dieta);
 
-  // 3. Obtener la dieta asociada.
-  const dieta = obtenerDietaPorId(menu.id_dieta);
-
-  // 4. Obtener los grupos nutricionales de esa dieta.
-  const grupos = dieta
-    ? obtenerGruposDeDieta(dieta.id_dieta)
-    : [];
-
-  // 5. Obtener los alimentos del menú y sus grupos.
-  const alimentos = obtenerAlimentosDeMenu(menu.id_menu).map(
-    (alimento) => ({
-      ...alimento,
-      grupos: obtenerGruposDeAlimento(alimento.id_alimento),
-    })
-  );
-  
-
-  // Devolver todos los datos organizados.
   return {
     menu,
-    creador,
     dieta,
-    grupos,
-    alimentos,
   };
 };

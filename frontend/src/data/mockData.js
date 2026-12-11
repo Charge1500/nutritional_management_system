@@ -612,6 +612,8 @@ export const menus = [
     fecha_validacion: "2026-10-02",
     observaciones: null,
     proporcion_preparacion: "Preparación según las cantidades indicadas.",
+    cantidad_total_alimentos: 2,
+    proporciones: { entrante: 0, plato_fuerte: 50, postre: 50, bebida: 0 },
   },
   {
     id_menu: 2,
@@ -624,6 +626,8 @@ export const menus = [
     fecha_validacion: "2026-10-03",
     observaciones: null,
     proporcion_preparacion: "Cocinar el pollo a la plancha y servir con arroz y vegetales.",
+    cantidad_total_alimentos: 3,
+    proporciones: { entrante: 33, plato_fuerte: 67, postre: 0, bebida: 0 },
   },
   {
     id_menu: 3,
@@ -636,6 +640,8 @@ export const menus = [
     fecha_validacion: "2026-10-04",
     observaciones: null,
     proporcion_preparacion: "Preparar el salmón y acompañar con vegetales.",
+    cantidad_total_alimentos: 2,
+    proporciones: { entrante: 50, plato_fuerte: 50, postre: 0, bebida: 0 },
   },
   {
     id_menu: 4,
@@ -1023,6 +1029,14 @@ export const consumos = [
     observaciones: null,
   },
 ];
+// ============================================================
+// R16.1 CONSUMOS INDIVIDUALES POR ALIMENTO
+//
+// Cada registro corresponde al consumo de un alimento
+// dentro de una asignación concreta.
+// ============================================================
+
+export const consumosPorAlimento = [];
 
 // ============================================================
 // R17. INSCRIPCIONES PACIENTE–DIETA
@@ -1060,5 +1074,6 @@ export const mockData = {
   recetasPlatosCompuestos,
 
   consumos,
+  consumosPorAlimento,
   inscripcionesPacienteDieta,
 };

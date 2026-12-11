@@ -12,11 +12,6 @@ _ID_TABLES = {
 
 
 def nutritionist_attends_diet(db: Connection, nutritionist_id: int, diet_id: int) -> bool:
-    """¿Este usuario atiende la dieta? El jefe atiende todas.
-
-    No comprueba que la dieta exista: quien la llame debe hacerlo aparte.
-    Es la función que usa Backend 2 para validar quién genera, asigna o revisa menús.
-    """
     sql = """
     SELECT EXISTS (SELECT 1 FROM nutricionista_dieta
                    WHERE id_nutricionista = :user_id AND id_dieta = :diet_id)
@@ -79,6 +74,19 @@ def get_diet(db: Connection, diet_id: int) -> dict | None:
         {"diet_id": diet_id},
     ).mappings().all()
 
+    nutritionists = db.execute(
+        text(
+            """
+            SELECT u.id_usuario, u.nombre
+            FROM nutricionista_dieta nd
+            JOIN usuario u ON u.id_usuario = nd.id_nutricionista
+            WHERE nd.id_dieta = :diet_id
+            ORDER BY u.nombre
+            """
+        ),
+        {"diet_id": diet_id},
+    ).mappings().all()
+
     result = dict(diet)
     result["grupos"] = [dict(group) for group in groups]
     result["restricciones"] = [
@@ -89,6 +97,7 @@ def get_diet(db: Connection, diet_id: int) -> dict | None:
         }
         for r in restrictions
     ]
+    result["nutricionistas"] = [dict(n) for n in nutritionists]
     return result
 
 
@@ -121,15 +130,20 @@ def create_diet(
 def update_diet(
     db: Connection, diet_id: int, name: str, program: str, state: str, group_ids: list[int], restrictions: list[dict]
 ) -> dict | None:
-    """Reemplaza los datos, los grupos y las restricciones. Devuelve None si la dieta no existe."""
     try:
-        # FOR UPDATE bloquea la fila: dos ediciones simultáneas no mezclan sus grupos.
         found = db.execute(
             text("SELECT 1 FROM dieta WHERE id_dieta = :diet_id FOR UPDATE"), {"diet_id": diet_id}
         ).first()
         if found is None:
             db.rollback()
             return None
+
+        has_menus = _diet_has_menus(db, diet_id)
+        if has_menus and _structure_changes(db, diet_id, group_ids, restrictions):
+            raise AppError(
+                409, "DIETA_CON_MENUS",
+                "La dieta tiene menús: no se pueden cambiar sus grupos ni sus restricciones.",
+            )
         _check_ids_exist(db, "grupos", group_ids, "ids_grupos")
         _check_ids_exist(db, "alimentos", [r["id_alimento"] for r in restrictions], "restricciones")
         db.execute(
@@ -139,9 +153,10 @@ def update_diet(
             ),
             {"diet_id": diet_id, "name": name.strip(), "program": program.strip(), "state": state},
         )
-        db.execute(text("DELETE FROM dieta_grupo WHERE id_dieta = :diet_id"), {"diet_id": diet_id})
-        db.execute(text("DELETE FROM dieta_alimento WHERE id_dieta = :diet_id"), {"diet_id": diet_id})
-        _insert_children(db, diet_id, group_ids, restrictions)
+        if not has_menus:
+            db.execute(text("DELETE FROM dieta_grupo WHERE id_dieta = :diet_id"), {"diet_id": diet_id})
+            db.execute(text("DELETE FROM dieta_alimento WHERE id_dieta = :diet_id"), {"diet_id": diet_id})
+            _insert_children(db, diet_id, group_ids, restrictions)
         db.commit()
     except IntegrityError as error:
         db.rollback()
@@ -151,6 +166,43 @@ def update_diet(
         db.rollback()
         raise
     return get_diet(db, diet_id)
+
+
+def delete_diet(db: Connection, diet_id: int) -> bool:
+    try:
+        found = db.execute(
+            text("SELECT 1 FROM dieta WHERE id_dieta = :diet_id FOR UPDATE"), {"diet_id": diet_id}
+        ).first()
+        if found is None:
+            db.rollback()
+            return False
+        if _diet_has_menus(db, diet_id):
+            raise AppError(409, "DIETA_CON_MENUS", "No se puede eliminar una dieta que tiene menús.")
+        in_use = db.execute(
+            text(
+                """
+                SELECT EXISTS (SELECT 1 FROM inscripcion_dieta WHERE id_dieta = :diet_id)
+                    OR EXISTS (SELECT 1 FROM nutricionista_dieta WHERE id_dieta = :diet_id)
+                """
+            ),
+            {"diet_id": diet_id},
+        ).scalar()
+        if in_use:
+            raise AppError(
+                409, "DIETA_EN_USO",
+                "La dieta tiene pacientes inscritos o nutricionistas asignados y no se puede eliminar.",
+            )
+        db.execute(text("DELETE FROM dieta WHERE id_dieta = :diet_id"), {"diet_id": diet_id})
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        if getattr(error.orig, "sqlstate", None) == "23503": 
+            raise AppError(409, "DIETA_CON_MENUS", "No se puede eliminar una dieta que tiene menús.")
+        raise
+    except Exception:
+        db.rollback()
+        raise
+    return True
 
 
 def set_diet_nutritionists(db: Connection, diet_id: int, nutritionist_ids: list[int]) -> list[int] | None:
@@ -219,3 +271,29 @@ def _raise_if_duplicate_name(error: IntegrityError) -> None:
     diag = getattr(error.orig, "diag", None)
     if getattr(diag, "constraint_name", None) == "dieta_nombre_dieta_key":
         raise AppError(409, "DIETA_DUPLICADA", "Ya existe una dieta con ese nombre.")
+
+def _diet_has_menus(db: Connection, diet_id: int) -> bool:
+    return bool(
+        db.execute(
+            text("SELECT EXISTS (SELECT 1 FROM menu WHERE id_dieta = :diet_id)"), {"diet_id": diet_id}
+        ).scalar()
+    )
+
+
+def _structure_changes(db: Connection, diet_id: int, group_ids: list[int], restrictions: list[dict]) -> bool:
+    current_groups = set(
+        db.execute(
+            text("SELECT id_grupo_nutricional FROM dieta_grupo WHERE id_dieta = :diet_id"), {"diet_id": diet_id}
+        ).scalars()
+    )
+    current_restrictions = {
+        tuple(row)
+        for row in db.execute(
+            text(
+                "SELECT id_alimento, cantidad_minima, cantidad_maxima FROM dieta_alimento WHERE id_dieta = :diet_id"
+            ),
+            {"diet_id": diet_id},
+        ).all()
+    }
+    new_restrictions = {(r["id_alimento"], r["cantidad_minima"], r["cantidad_maxima"]) for r in restrictions}
+    return current_groups != set(group_ids) or current_restrictions != new_restrictions
