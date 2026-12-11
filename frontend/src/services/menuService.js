@@ -1,4 +1,79 @@
 
+import { api } from "./api";
+
+// Obtiene los menús registrados, aplicando los filtros disponibles.
+export const obtenerMenus = async (filtros = {}) => {
+  const params = {};
+
+  if (filtros.id_dieta) {
+    params.id_dieta = filtros.id_dieta;
+  }
+
+  if (filtros.estado) {
+    params.estado = filtros.estado;
+  }
+
+  const respuesta = await api.get("/menus", { params });
+
+  return respuesta.data;
+};
+
+// Obtiene el detalle completo de un menú desde el backend.
+//Ya viene con la informacion de los alimentos que tiene
+export const obtenerMenuPorId = async (idMenu) => {
+  const respuesta = await api.get(`/menus/${idMenu}`);
+
+  return respuesta.data;
+};
+
+
+// Actualiza un menú existente.
+export const actualizarMenu = async (idMenu, datosMenu) => {
+  const respuesta = await api.put(`/menus/${idMenu}`, datosMenu);
+
+  return respuesta.data;
+};
+
+// Elimina un menú existente.
+// Solo el creador o el jefe pueden eliminarlo,
+// y únicamente si está en estado borrador.
+export const eliminarMenu = async (idMenu) => {
+  const respuesta = await api.delete(`/menus/${idMenu}`);
+
+  return respuesta.data;
+};
+
+// Genera automáticamente un menú para una dieta.
+// Lo utiliza el nutricionista que atiende esa dieta.
+export const crearMenuAutomatico = async (datosMenu) => {
+  const respuesta = await api.post(
+    "/menus/automatico",
+    datosMenu
+  );
+
+  return respuesta.data;
+};
+
+export const enviarMenuRevision = async (idMenu) => {
+  const respuesta = await api.post(`/menus/${idMenu}/enviar-revision`);
+  return respuesta.data;
+};
+
+export const crearMenuManual = async (datosMenu) => {
+  const respuesta = await api.post("/menus/manual", datosMenu);
+  return respuesta.data;
+};
+
+export const validarMenu = async (idMenu, datosRevision) => {
+  const respuesta = await api.post(
+    `/menus/${idMenu}/revision`,
+    datosRevision
+  );
+
+  return respuesta.data;
+};
+//parte de los pacientes
+
 import {
   menusAsignados,
   menus,
@@ -11,8 +86,7 @@ import {
   usuarios,
 } from "../data/mockData";
 
-import { ROLES } from "../data/roles";
-import { api } from "./api";
+
 
 // ============================================================
 // DIETAS DEL PACIENTE
@@ -48,33 +122,6 @@ export const obtenerMenusAsignados = (idPaciente) => {
     });
 };
 
-// ============================================================
-// ALIMENTOS DE UN MENÚ
-// ============================================================
-
-// Obtiene los alimentos que componen un menú.
-// Enriquece cada alimento con su cantidad y unidad.
-export const obtenerAlimentosDeMenu = (idMenu) => {
-  const relaciones = contenidoMenuAlimento.filter(
-    (relacion) => relacion.id_menu === Number(idMenu)
-  );
-
-  return relaciones
-    .map((relacion) => {
-      const alimento = alimentos.find(
-        (alimento) => alimento.id_alimento === relacion.id_alimento
-      );
-
-      return alimento
-        ? {
-            ...alimento,
-            cantidad: relacion.cantidad,
-            unidad_medida: relacion.unidad_medida,
-          }
-        : null;
-    })
-    .filter(Boolean);
-};
 
 // ============================================================
 // CONSUMOS INDIVIDUALES POR ALIMENTO
@@ -155,21 +202,6 @@ export const obtenerNutricionistas = () => {
   );
 };
 
-// ============================================================
-// CONSULTAS DE MENÚS
-// ============================================================
-
-// Obtiene todos los menús registrados.
-export const obtenerMenus = () => {
-  return menus;
-};
-
-// Obtiene un menú por su identificador.
-export const obtenerMenuPorId = (idMenu) => {
-  return menus.find(
-    (menu) => menu.id_menu === Number(idMenu)
-  );
-};
 
 // ============================================================
 // REGISTRO DE CONSUMO INDIVIDUAL
@@ -260,58 +292,6 @@ export const registrarConsumo = (
   return nuevoConsumo;
 };
 
-// ============================================================
-// VALIDACIÓN DE MENÚS
-// ============================================================
-
-// Obtiene los menús pendientes de aprobación.
-export const obtenerMenusPendientes = () => {
-  return menus.filter(
-    (menu) => menu.estado_menu === "pendiente"
-  );
-};
-
-// Valida un menú. Solo el jefe puede aprobarlo o rechazarlo.
-export const validarMenu = (
-  idMenu,
-  estado,
-  observaciones = null,
-  rolUsuario
-) => {
-  if (rolUsuario !== ROLES.JEFE) {
-    return false;
-  }
-
-  if (!["aprobado", "rechazado"].includes(estado)) {
-    return false;
-  }
-
-  if (
-    estado === "rechazado" &&
-    !observaciones?.trim()
-  ) {
-    return false;
-  }
-
-  const menu = obtenerMenuPorId(idMenu);
-
-  if (!menu || menu.estado_menu !== "pendiente") {
-    return false;
-  }
-
-  menu.estado_menu = estado;
-
-  menu.fecha_validacion = new Date()
-    .toISOString()
-    .slice(0, 10);
-
-  menu.observaciones =
-    estado === "rechazado"
-      ? observaciones.trim()
-      : null;
-
-  return true;
-};
 
 // ============================================================
 // SOLICITUDES DE REVALORIZACIÓN
