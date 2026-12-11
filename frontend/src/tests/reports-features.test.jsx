@@ -17,7 +17,8 @@ import { formatDate, formatParameters } from '../utils/reportFormatters';
 import { AuthProvider } from '../hooks/useAuth';
 import { AppRoutes } from '../routes/AppRoutes';
 
-import api, {
+import {
+  api,
   TOKEN_STORAGE_KEY,
   USER_STORAGE_KEY,
 } from '../services/api';
@@ -33,7 +34,7 @@ import {
 // El servicio HTTP se simula para las pruebas unitarias.
 // No se necesita levantar un backend real para estos tests.
 vi.mock('../services/api', () => ({
-  default: {
+  api: {
     get: vi.fn(),
     post: vi.fn(),
   },
