@@ -1,40 +1,125 @@
 
+import { useEffect, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+
 import { useAuth } from "../../hooks/useAuth";
 import { ROLES } from "../../data/roles";
-
-import { useParams, useNavigate } from "react-router-dom";
-import { useState } from "react";
 
 import { validarMenu } from "../../services/menuService";
 import { obtenerDetallesMenu } from "../../services/facades/menusFacade";
 
-
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { Badge } from "../../components/Badge";
-import{obtenerUsuarioPorId} from "../../services/userService"
 
-// Página que muestra los detalles de un menú nutricional.
+// Convierte los valores del backend a etiquetas legibles.
+const ETIQUETAS = {
+  automatico: "Automático",
+  manual: "Manual",
+  entrante: "Entrante",
+  plato_fuerte: "Plato fuerte",
+  postre: "Postre",
+  bebida: "Bebida",
+  bajo: "Bajo",
+  medio: "Medio",
+  alto: "Alto",
+  aprobado: "Aprobado",
+  rechazado: "Rechazado",
+  pendiente: "Pendiente",
+  borrador: "Borrador",
+};
+
+// Formatea las fechas recibidas desde el backend.
+const formatearFecha = (fecha) => {
+  if (!fecha) return "No disponible";
+
+  const fechaFormateada = new Date(fecha);
+
+  if (Number.isNaN(fechaFormateada.getTime())) {
+    return fecha;
+  }
+
+  return new Intl.DateTimeFormat("es", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(fechaFormateada);
+};
+
+const obtenerEtiqueta = (valor) => {
+  return ETIQUETAS[valor] || valor || "No especificado";
+};
+
 export const MenuDetails = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  const [mostrarObservaciones, setMostrarObservaciones] = useState(false);
+  const [detalles, setDetalles] = useState(null);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
+
+  const [mostrarObservaciones, setMostrarObservaciones] =
+    useState(false);
+
   const [observaciones, setObservaciones] = useState("");
   const [errorObservaciones, setErrorObservaciones] = useState("");
+  const [procesando, setProcesando] = useState(false);
 
-  // Verificamos el rol del usuario actual.
-  const usuarioActual = user
-    ? obtenerUsuarioPorId(user.id_usuario)
-    : null;
+  // Permisos del usuario actual.
+  const esJefe = user?.rol === ROLES.JEFE;
 
-  const esJefe = usuarioActual?.rol === ROLES.JEFE;
+  // Obtiene los detalles del menú y su dieta.
+  useEffect(() => {
+    let componenteActivo = true;
 
-  // Obtenemos la información del menú.
-  const detalles = obtenerDetallesMenu(id)
-  // Si el menú no existe, mostramos un mensaje.
-  if (!detalles) {
+    const cargarDetalles = async () => {
+      try {
+        setCargando(true);
+        setError("");
+
+        const resultado = await obtenerDetallesMenu(id);
+
+        if (componenteActivo) {
+          setDetalles(resultado);
+        }
+      } catch (err) {
+        console.error("Error al obtener los detalles del menú:", err);
+
+        if (componenteActivo) {
+          setError(
+            err.response?.data?.mensaje ||
+            "No fue posible cargar los detalles del menú."
+          );
+        }
+      } finally {
+        if (componenteActivo) {
+          setCargando(false);
+        }
+      }
+    };
+
+    cargarDetalles();
+
+    return () => {
+      componenteActivo = false;
+    };
+  }, [id]);
+
+  // Estados de carga y error.
+  if (cargando) {
+    return (
+      <section className="py-12 text-center">
+        <p className="text-content-muted">
+          Cargando detalles del menú...
+        </p>
+      </section>
+    );
+  }
+
+  if (error || !detalles) {
     return (
       <section className="space-y-4">
         <div>
@@ -43,7 +128,7 @@ export const MenuDetails = () => {
           </h1>
 
           <p className="mt-2 text-sm text-content-muted">
-            No se encontró el menú solicitado.
+            {error || "No se encontró el menú solicitado."}
           </p>
         </div>
 
@@ -54,61 +139,63 @@ export const MenuDetails = () => {
     );
   }
 
-const {
-  menu,
-  creador,
-  dieta,
-  grupos,
-  alimentos
-} = detalles;
+  const { menu, dieta } = detalles;
 
-const esPendiente = menu.estado_menu === "pendiente";
-alimentos.map((contenido) => console.log(contenido))
+  // Información proporcionada directamente por el backend.
+  const alimentos = menu.alimentos || [];
+  const grupos = menu.grupos_requeridos || [];
+  const proporciones = menu.proporciones || [];
+  const revisiones = menu.revisiones || [];
+  const restricciones = dieta?.restricciones || [];
 
-  // Aprobar menú.
-  const aprobarMenu = () => {
-    // Solo el jefe puede aprobar menús pendientes.
-    if (!esJefe || !esPendiente) return;
+  const esPendiente = menu.estado === "pendiente";
 
-    const actualizado = validarMenu(
-      menu.id_menu,
-      "aprobado"
-    );
+  // Obtiene la revisión más reciente.
+  const ultimaRevision =
+    [...revisiones].sort(
+      (a, b) =>
+        new Date(b.fecha_revision) - new Date(a.fecha_revision)
+    )[0] || null;
 
-    if (actualizado) {
-      navigate("/jefe/menus");
-    }
-  };
-
-  // Rechazar menú.
-  const rechazarMenu = () => {
-    // Solo el jefe puede rechazar menús pendientes.
-    if (!esJefe || !esPendiente) return;
+  // Aprueba o rechaza el menú.
+  const gestionarRevision = async (resultado) => {
+    if (!esJefe || !esPendiente || procesando) return;
 
     const motivo = observaciones.trim();
 
-    if (!motivo) {
+    if (resultado === "rechazado" && !motivo) {
       setErrorObservaciones(
         "Debes indicar el motivo del rechazo."
       );
       return;
     }
 
-    const actualizado = validarMenu(
-      menu.id_menu,
-      "rechazado",
-      motivo
-    );
+    try {
+      setProcesando(true);
+      setErrorObservaciones("");
 
-    if (actualizado) {
+      await validarMenu(menu.id_menu, {
+        resultado,
+        observaciones: resultado === "rechazado" ? motivo : "",
+      });
+
       navigate("/jefe/menus");
+    } catch (err) {
+      console.error("Error al validar el menú:", err);
+
+      setErrorObservaciones(
+        err.response?.data?.mensaje ||
+        "No fue posible registrar la revisión."
+      );
+    } finally {
+      setProcesando(false);
     }
   };
 
   return (
     <section className="space-y-6">
 
-      {/* Botón para volver */}
+      {/* Volver */}
       <div>
         <Button
           variant="ghost"
@@ -131,8 +218,8 @@ alimentos.map((contenido) => console.log(contenido))
             {menu.nombre_menu}
           </h1>
 
-          <p className="mt-2 text-sm capitalize text-content-muted">
-            {menu.tipo_comida || "Tipo de comida no especificado"}
+          <p className="mt-2 text-sm text-content-muted">
+            Menú {obtenerEtiqueta(menu.origen).toLowerCase()}
           </p>
         </div>
 
@@ -141,7 +228,7 @@ alimentos.map((contenido) => console.log(contenido))
             #{menu.id_menu}
           </span>
 
-          <Badge status={menu.estado_menu} />
+          <Badge status={menu.estado} />
         </div>
       </div>
 
@@ -154,13 +241,31 @@ alimentos.map((contenido) => console.log(contenido))
         </div>
 
         <div className="grid grid-cols-1 gap-x-8 gap-y-5 border-t border-gray-100 pt-5 sm:grid-cols-2">
+
           <div>
             <p className="text-xs text-content-muted">
-              Tipo de comida
+              Nombre del menú
             </p>
+            <p className="mt-1 font-medium text-content">
+              {menu.nombre_menu}
+            </p>
+          </div>
 
-            <p className="mt-1 font-medium capitalize text-content">
-              {menu.tipo_comida || "No especificado"}
+          <div>
+            <p className="text-xs text-content-muted">
+              Estado
+            </p>
+            <div className="mt-2">
+              <Badge status={menu.estado} />
+            </div>
+          </div>
+
+          <div>
+            <p className="text-xs text-content-muted">
+              Origen
+            </p>
+            <p className="mt-1 font-medium text-content">
+              {obtenerEtiqueta(menu.origen)}
             </p>
           </div>
 
@@ -168,9 +273,8 @@ alimentos.map((contenido) => console.log(contenido))
             <p className="text-xs text-content-muted">
               Fecha de creación
             </p>
-
             <p className="mt-1 font-medium text-content">
-              {menu.fecha_creacion || "No especificada"}
+              {formatearFecha(menu.fecha_creacion)}
             </p>
           </div>
 
@@ -178,31 +282,93 @@ alimentos.map((contenido) => console.log(contenido))
             <p className="text-xs text-content-muted">
               Nutricionista creador
             </p>
-
             <p className="mt-1 font-medium text-content">
-              {creador
-                ? `${creador.nombre} ${creador.apellidos}`
-                : "No disponible"}
+              {menu.creador?.nombre || "No disponible"}
+            </p>
+
+            {menu.creador?.especialidad && (
+              <p className="mt-1 text-xs text-content-muted">
+                {menu.creador.especialidad}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <p className="text-xs text-content-muted">
+              Cantidad total de alimentos
+            </p>
+            <p className="mt-1 font-medium text-content">
+              {menu.cantidad_total_alimentos ?? alimentos.length}
+            </p>
+          </div>
+
+        </div>
+      </Card>
+
+      {/* Dieta asociada */}
+      <Card className="space-y-5">
+        <div>
+          <h2 className="text-lg font-semibold text-health-700">
+            Dieta asociada
+          </h2>
+
+          <p className="mt-1 text-sm text-content-muted">
+            Información de la dieta utilizada para generar este menú.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-5 border-t border-gray-100 pt-5 sm:grid-cols-2">
+
+          <div>
+            <p className="text-xs text-content-muted">
+              Nombre de la dieta
+            </p>
+            <p className="mt-1 font-medium text-content">
+              {dieta?.nombre_dieta || "No disponible"}
             </p>
           </div>
 
           <div>
             <p className="text-xs text-content-muted">
-              Dieta asociada
+              Programa nutricional
             </p>
-
             <p className="mt-1 font-medium text-content">
-              {dieta?.nombre_dieta || "No disponible"}
+              {dieta?.programa || "No disponible"}
             </p>
           </div>
+
+          <div>
+            <p className="text-xs text-content-muted">
+              Estado de la dieta
+            </p>
+            <div className="mt-2">
+              {dieta?.estado ? (
+                <Badge status={dieta.estado} />
+              ) : (
+                <span className="text-sm text-content-muted">
+                  No disponible
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <p className="text-xs text-content-muted">
+              Fecha de creación de la dieta
+            </p>
+            <p className="mt-1 font-medium text-content">
+              {formatearFecha(dieta?.fecha_creacion)}
+            </p>
+          </div>
+
         </div>
       </Card>
 
-      {/* Grupos nutricionales de la dieta */}
+      {/* Grupos nutricionales */}
       <Card className="space-y-5">
         <div>
           <h2 className="text-lg font-semibold text-health-700">
-            Grupos nutricionales
+            Grupos nutricionales requeridos
           </h2>
 
           <p className="mt-1 text-sm text-content-muted">
@@ -223,12 +389,56 @@ alimentos.map((contenido) => console.log(contenido))
           </div>
         ) : (
           <p className="rounded-lg bg-background p-4 text-sm text-content-muted">
-            No hay grupos nutricionales asociados a esta dieta.
+            No hay grupos nutricionales asociados a este menú.
           </p>
         )}
       </Card>
 
-      {/* Alimentos del menú */}
+{/* Restricciones alimentarias de la dieta */}
+<Card className="space-y-5">
+  <div>
+    <h2 className="text-lg font-semibold text-health-700">
+      Restricciones alimentarias
+    </h2>
+
+    <p className="mt-1 text-sm text-content-muted">
+      Límites de consumo establecidos por la dieta asociada a este menú.
+    </p>
+  </div>
+
+  {restricciones.length > 0 ? (
+    <div className="divide-y divide-gray-100 border-t border-gray-100">
+      {restricciones.map((restriccion, index) => (
+        <div
+          key={restriccion.alimento?.id_alimento || index}
+          className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div>
+            <h3 className="font-medium text-content">
+              {restriccion.alimento?.nombre_alimento || "Alimento no disponible"}
+            </h3>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <span className="rounded-lg bg-background px-3 py-2 text-xs font-medium text-content">
+              Mínimo: {restriccion.cantidad_minima ?? "No establecido"}
+            </span>
+
+            <span className="rounded-lg bg-background px-3 py-2 text-xs font-medium text-content">
+              Máximo: {restriccion.cantidad_maxima ?? "No establecido"}
+            </span>
+          </div>
+        </div>
+      ))}
+    </div>
+  ) : (
+    <p className="rounded-lg bg-background p-4 text-sm text-content-muted">
+      Esta dieta no tiene restricciones alimentarias registradas.
+    </p>
+  )}
+</Card>
+
+      {/* Alimentos */}
       <Card className="space-y-5">
         <div>
           <h2 className="text-lg font-semibold text-health-700">
@@ -236,54 +446,34 @@ alimentos.map((contenido) => console.log(contenido))
           </h2>
 
           <p className="mt-1 text-sm text-content-muted">
-            Alimentos incluidos y cantidades necesarias para cada uno.
+            Alimentos incluidos en la composición del menú.
           </p>
         </div>
 
         {alimentos.length > 0 ? (
           <div className="divide-y divide-gray-100 border-t border-gray-100">
-            {alimentos.map((contenido, index) => {       
+            {alimentos.map((alimento) => (
+              <div
+                key={alimento.id_alimento}
+                className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <h3 className="font-medium text-content">
+                    {alimento.nombre_alimento}
+                  </h3>
 
-              return (
-                <div
-                  key={`${contenido.id_menu}-${contenido.id_alimento}-${index}`}
-                  className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0">
-                    <h3 className="font-medium text-content">
-                      {contenido.nombre_alimento}
-                    </h3>
-
-                    {grupos.length > 0 ? (
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {grupos.map((grupo) => (
-                          <span
-                            key={grupo.id_grupo_nutricional}
-                            className="rounded-full bg-health-50 px-2.5 py-1 text-xs font-medium text-health-700"
-                          >
-                            {grupo.nombre_grupo}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="mt-1 text-xs text-content-muted">
-                        Sin grupos nutricionales registrados.
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="shrink-0 rounded-lg bg-background px-4 py-2 sm:text-right">
-                    <p className="font-semibold text-content">
-                      {contenido.cantidad} {contenido.unidad_medida}
-                    </p>
-
-                    <p className="text-xs text-content-muted">
-                      Cantidad
-                    </p>
-                  </div>
+                  <p className="mt-1 text-sm text-content-muted">
+                    {obtenerEtiqueta(alimento.tipo_preparacion)}
+                  </p>
                 </div>
-              );
-            })}
+
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  <span className="rounded-lg bg-background px-3 py-2 text-xs font-medium text-content">
+                    Calorías: {obtenerEtiqueta(alimento.nivel_calorico)}
+                  </span>
+                </div>
+              </div>
+            ))}
           </div>
         ) : (
           <p className="rounded-lg bg-background p-4 text-sm text-content-muted">
@@ -292,71 +482,162 @@ alimentos.map((contenido) => console.log(contenido))
         )}
       </Card>
 
-      {/* Validación y preparación */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card className="space-y-5">
-          <div>
-            <h2 className="text-lg font-semibold text-health-700">
-              Validación
-            </h2>
+      {/* Proporciones */}
+      <Card className="space-y-5">
+        <div>
+          <h2 className="text-lg font-semibold text-health-700">
+            Proporciones de preparación
+          </h2>
 
-            <p className="mt-1 text-sm text-content-muted">
-              Estado y seguimiento de la revisión del menú.
-            </p>
-          </div>
-
-          <div className="space-y-4 border-t border-gray-100 pt-5">
-            <div>
-              <p className="text-xs text-content-muted">
-                Estado actual
-              </p>
-
-              <div className="mt-2">
-                <Badge status={menu.estado_menu} />
-              </div>
-            </div>
-
-            <div>
-              <p className="text-xs text-content-muted">
-                Fecha de validación
-              </p>
-
-              <p className="mt-1 text-sm font-medium text-content">
-                {menu.fecha_validacion || "Pendiente de validación"}
-              </p>
-            </div>
-
-            <div>
-              <p className="text-xs text-content-muted">
-                Observaciones
-              </p>
-
-              <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-content">
-                {menu.observaciones || "Sin observaciones"}
-              </p>
-            </div>
-          </div>
-        </Card>
-
-        <Card className="space-y-5">
-          <div>
-            <h2 className="text-lg font-semibold text-health-700">
-              Proporción de preparación
-            </h2>
-
-            <p className="mt-1 text-sm text-content-muted">
-              Indicaciones registradas para preparar el menú.
-            </p>
-          </div>
-
-          <p className="border-t border-gray-100 pt-5 text-sm leading-relaxed text-content">
-            {menu.proporcion_preparacion ||
-              "No se han especificado indicaciones de preparación."}
+          <p className="mt-1 text-sm text-content-muted">
+            Distribución porcentual de los tipos de preparación del menú.
           </p>
-        </Card>
-      </div>
+        </div>
 
-      {/* Acciones exclusivas del jefe de nutrición */}
+        {proporciones.length > 0 ? (
+          <div className="space-y-5 border-t border-gray-100 pt-5">
+            {proporciones.map((item) => (
+              <div key={item.tipo_preparacion}>
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <span className="text-sm font-medium text-content">
+                    {obtenerEtiqueta(item.tipo_preparacion)}
+                  </span>
+
+                  <span className="text-sm font-semibold text-health-700">
+                    {item.proporcion}%
+                  </span>
+                </div>
+
+                <div className="h-2.5 overflow-hidden rounded-full bg-background">
+                  <div
+                    className="h-full rounded-full bg-health-500"
+                    style={{
+                      width: `${Math.min(
+                        Math.max(Number(item.proporcion) || 0, 0),
+                        100
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-lg bg-background p-4 text-sm text-content-muted">
+            No se han registrado proporciones para este menú.
+          </p>
+        )}
+      </Card>
+
+      {/* Historial de revisiones */}
+      <Card className="space-y-5">
+        <div>
+          <h2 className="text-lg font-semibold text-health-700">
+            Historial de revisiones
+          </h2>
+
+          <p className="mt-1 text-sm text-content-muted">
+            Registro de las evaluaciones realizadas por el jefe de nutrición.
+          </p>
+        </div>
+
+        {revisiones.length > 0 ? (
+          <div className="space-y-5 border-t border-gray-100 pt-5">
+            {revisiones.map((revision, index) => (
+              <div
+                key={`${revision.num_revision}-${index}`}
+                className="rounded-lg border border-border p-4 space-y-3"
+              >
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-semibold text-content">
+                      Revisión #{revision.num_revision}
+                    </p>
+
+                    <p className="mt-1 text-sm text-content-muted">
+                      {revision.jefe?.nombre || "Jefe no disponible"}
+                    </p>
+                  </div>
+
+                  <Badge status={revision.resultado} />
+                </div>
+
+                <div>
+                  <p className="text-xs text-content-muted">
+                    Fecha de revisión
+                  </p>
+
+                  <p className="mt-1 text-sm text-content">
+                    {formatearFecha(revision.fecha_revision)}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-xs text-content-muted">
+                    Observaciones
+                  </p>
+
+                  <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-content">
+                    {revision.observaciones || "Sin observaciones."}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-lg bg-background p-4 text-sm text-content-muted">
+            Este menú todavía no tiene revisiones registradas.
+          </p>
+        )}
+      </Card>
+
+      {/* Última revisión */}
+      <Card className="space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-health-700">
+            Estado de validación
+          </h2>
+
+          <p className="mt-1 text-sm text-content-muted">
+            Resultado de la revisión más reciente del menú.
+          </p>
+        </div>
+
+        <div className="space-y-4 border-t border-gray-100 pt-5">
+          <div>
+            <p className="text-xs text-content-muted">
+              Estado actual
+            </p>
+            <div className="mt-2">
+              <Badge status={menu.estado} />
+            </div>
+          </div>
+
+          <div>
+            <p className="text-xs text-content-muted">
+              Fecha de validación
+            </p>
+
+            <p className="mt-1 text-sm font-medium text-content">
+              {ultimaRevision
+                ? formatearFecha(ultimaRevision.fecha_revision)
+                : "Pendiente de validación"}
+            </p>
+          </div>
+
+          <div>
+            <p className="text-xs text-content-muted">
+              Observaciones
+            </p>
+
+            <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-content">
+              {ultimaRevision?.observaciones || "Sin observaciones."}
+            </p>
+          </div>
+        </div>
+      </Card>
+
+      {/* Acciones del jefe */}
       {esJefe && esPendiente && (
         <Card className="space-y-4">
           <div>
@@ -373,14 +654,16 @@ alimentos.map((contenido) => console.log(contenido))
             <div className="flex flex-wrap gap-3">
               <Button
                 variant="health"
-                onClick={aprobarMenu}
+                onClick={() => gestionarRevision("aprobado")}
+                disabled={procesando}
               >
-                Aprobar menú
+                {procesando ? "Procesando..." : "Aprobar menú"}
               </Button>
 
               <Button
                 variant="outline"
                 onClick={() => setMostrarObservaciones(true)}
+                disabled={procesando}
               >
                 Rechazar menú
               </Button>
@@ -418,6 +701,7 @@ alimentos.map((contenido) => console.log(contenido))
               <div className="flex flex-wrap gap-3">
                 <Button
                   variant="outline"
+                  disabled={procesando}
                   onClick={() => {
                     setMostrarObservaciones(false);
                     setObservaciones("");
@@ -427,8 +711,11 @@ alimentos.map((contenido) => console.log(contenido))
                   Cancelar
                 </Button>
 
-                <Button onClick={rechazarMenu}>
-                  Confirmar rechazo
+                <Button
+                  onClick={() => gestionarRevision("rechazado")}
+                  disabled={procesando}
+                >
+                  {procesando ? "Procesando..." : "Confirmar rechazo"}
                 </Button>
               </div>
             </div>
