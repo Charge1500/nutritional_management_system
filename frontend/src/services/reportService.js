@@ -20,7 +20,8 @@ const simulateRequest = (payload) =>
     setTimeout(() => resolve(JSON.parse(JSON.stringify(payload))), SIMULATED_LATENCY_MS);
   });
 
-// Rechaza identificadores vacíos o que no sean texto antes de consultar
+// ----------------eliminar después que todos los reportes no lo usen, al llamar a la api -------------
+// Rechaza identificadores vacíos o que no sean texto antes de consultar 
 const assertValidId = (id, label) => {
     const numericId = Number(id);
     if (
@@ -33,6 +34,25 @@ const assertValidId = (id, label) => {
         throw new Error(`${label} inválido`);
     }
     return numericId;
+};
+
+// auxiliar para los identificadores numéricos de la API
+const toPositiveIntegerId = (id, label) => {
+  const numericId = Number(id);
+
+  if (!Number.isSafeInteger(numericId) || numericId <= 0) {
+    throw new Error(`${label} inválido`);
+  }
+
+  return numericId;
+};
+
+const requireArrayResponse = (data, label) => {
+  if (!Array.isArray(data)) {
+    throw new Error(`La respuesta del backend para ${label} no tiene el formato esperado.`);
+  }
+
+  return data;
 };
 
 const reportReviewers = usuarios
@@ -66,79 +86,93 @@ const generatedMenus = menus.map((m) => {
 });
 
 // Obtiene las dietas guardadas desde el backend
+// SELECTOR DE DIETAS
+// GET /dietas?estado=guardado
 export async function getDietOptions() {
-    const response = await api.get('/dietas', {
-        params: {
-            estado: 'guardado'
-        }
-    });
+  const response = await api.get('/dietas', {
+    params: {
+      estado: 'guardado',
+    },
+  });
 
-    const data = Array.isArray(response.data)
-        ? response.data
-        : [];
+  const rows = requireArrayResponse(response.data, 'las dietas');
 
-    return data.map((dieta) => ({
-        id: Number(dieta.id_dieta),
-        name: dieta.nombre_dieta,
-        programa: dieta.programa,
-        estado: dieta.estado,
-        fecha_creacion: dieta.fecha_creacion,
-    }));
+  return rows.map((dieta) => ({
+    id: String(dieta.id_dieta),
+    name: dieta.nombre_dieta,
+  }));
 }
 
 // Opciones del selector de revisores:
+// SELECTOR DE REVISORES
+// GET /revisores
 export async function getReviewerOptions() {
-  return simulateRequest(reportReviewers);
+  const response = await api.get('/revisores');
+
+  const rows = requireArrayResponse(response.data, 'los revisores');
+
+  return rows.map((revisor) => ({
+    id: String(revisor.id_usuario),
+    name: revisor.nombre,
+  }));
 }
 
-// Reporte 1: menús generados automáticamente para una dieta
+// REPORTE 1
+// GET /reportes/menus-automaticos?id_dieta=
 export async function getGeneratedMenusByDiet(dietId) {
-    const numericDietId = assertValidId(
-        dietId,
-        'Identificador de dieta'
-    );
+  const numericDietId = toPositiveIntegerId(
+    dietId,
+    'Identificador de dieta'
+  );
 
-    const rows = generatedMenus
-        .filter((menu) =>
-            menu.origin === 'automatico' &&
-            Number(menu.dietId) === numericDietId
-        )
-        .map(({
-            id,
-            name,
-            creatorName,
-            createdAt,
-            parameters
-        }) => ({
-            id,
-            name,
-            creatorName,
-            createdAt,
-            parameters,
-        }));
-    return simulateRequest(rows);
+  const response = await api.get('/reportes/menus-automaticos', {
+    params: {
+      id_dieta: numericDietId,
+    },
+  });
+
+  const rows = requireArrayResponse(
+    response.data,
+    'el Reporte 1'
+  );
+
+  return rows.map((menu) => ({
+    id: String(menu.id_menu),
+    name: menu.nombre_menu,
+    creatorName: menu.creador?.nombre ?? 'Sin información',
+    createdAt: menu.fecha_creacion,
+    parameters: menu.parametros ?? null,
+  }));
 }
 
-// Reporte 3: menús validados por un revisor
+// REPORTE 3
+// GET /reportes/menus-validados?id_revisor=
 export async function getMenusValidatedByReviewer(reviewerId) {
-    const numericReviewerId = assertValidId(
-        reviewerId,
-        'Identificador de revisor'
-    );
-    const rows = generatedMenus
-        .filter((menu) =>
-            menu.validation !== null &&
-            Number(menu.validation.reviewerId) === numericReviewerId
-        )
-        .map(({ id, name, validation }) => ({
-            id,
-            name,
-            validatedAt: validation.validatedAt,
-            observations: validation.observations,
-            result: validation.result,
-        }));
-    return simulateRequest(rows);
+  const numericReviewerId = toPositiveIntegerId(
+    reviewerId,
+    'Identificador de revisor'
+  );
+
+  const response = await api.get('/reportes/menus-validados', {
+    params: {
+      id_revisor: numericReviewerId,
+    },
+  });
+
+  const rows = requireArrayResponse(
+    response.data,
+    'el Reporte 3'
+  );
+
+  return rows.map((menu) => ({
+    id: String(menu.id_menu),
+    name: menu.nombre_menu,
+    validatedAt: menu.fecha_revision,
+    result: menu.resultado,
+    observations: menu.observaciones ?? '',
+  }));
 }
+
 // ============================================================
 // PATRÓN STRATEGY
 // Cada función implementa una estrategia distinta de cálculo
