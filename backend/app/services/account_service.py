@@ -29,6 +29,17 @@ def list_nutritionists(db: Connection) -> list[dict]:
     return [_public(row) for row in db.execute(text(sql)).mappings().all()]
 
 
+def list_reviewers(db: Connection) -> list[dict]:
+    sql = """
+        SELECT u.id_usuario, u.nombre, n.especialidad
+        FROM jefe j
+        JOIN nutricionista n ON n.id_usuario = j.id_usuario
+        JOIN usuario u ON u.id_usuario = j.id_usuario
+        ORDER BY u.nombre, u.id_usuario
+    """
+    return [dict(row) for row in db.execute(text(sql)).mappings().all()]
+
+
 def _next_user_id(db: Connection) -> int:
     return db.execute(text("SELECT nextval(pg_get_serial_sequence('usuario', 'id_usuario'))")).scalar_one()
 
