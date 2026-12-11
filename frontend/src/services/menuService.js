@@ -339,3 +339,6 @@ export const crearSolicitud = (
     error: null,
   };
 };
+
+// Compatibilidad temporal: evita que el frontend falle al importar PatientHome.
+export const obtenerAlimentosDeMenu = (_idMenu) => [];
