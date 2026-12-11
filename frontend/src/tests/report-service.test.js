@@ -8,7 +8,7 @@ vi.mock('../services/api', () => ({
 }));
 
 import { api } from '../services/api';
-import { getDietOptions } from '../services/reportApiService';
+import { getDietOptions } from '../services/reportService';
 
 describe('ReportService - Selector de dietas', () => {
   beforeEach(() => {
