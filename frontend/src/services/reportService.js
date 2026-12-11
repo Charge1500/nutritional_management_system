@@ -20,22 +20,6 @@ const simulateRequest = (payload) =>
     setTimeout(() => resolve(JSON.parse(JSON.stringify(payload))), SIMULATED_LATENCY_MS);
   });
 
-// ----------------eliminar después que todos los reportes no lo usen, al llamar a la api -------------
-// Rechaza identificadores vacíos o que no sean texto antes de consultar 
-const assertValidId = (id, label) => {
-    const numericId = Number(id);
-    if (
-        id === null ||
-        id === undefined ||
-        String(id).trim() === '' ||
-        !Number.isSafeInteger(numericId) ||
-        numericId <= 0
-    ) {
-        throw new Error(`${label} inválido`);
-    }
-    return numericId;
-};
-
 // auxiliar para los identificadores numéricos de la API
 const toPositiveIntegerId = (id, label) => {
   const numericId = Number(id);
@@ -54,36 +38,6 @@ const requireArrayResponse = (data, label) => {
 
   return data;
 };
-
-const reportReviewers = usuarios
-  .filter((u) => u.rol === 'jefe' || u.rol === 'nutricionista')
-  .map((u) => ({
-    id: Number(u.id_usuario),
-    name: `${u.nombre} ${u.apellidos || ''}`.trim(),
-  }));
-
-const generatedMenus = menus.map((m) => {
-  const creator = usuarios.find((u) => u.id_usuario === m.id_usuario_creador);
-  const creatorName = creator ? `${creator.nombre} ${creator.apellidos || ''}`.trim() : 'Lic. Sistema';
-
-  return {
-    id: String(m.id_menu),
-    name: m.nombre_menu,
-    dietId: String(m.id_dieta),
-    origin: m.id_menu === 5 ? 'manual' : 'automatico',
-    creatorName,
-    createdAt: m.fecha_creacion ? `${m.fecha_creacion}T10:30:00Z` : '2026-10-01T10:30:00Z',
-    parameters: { targetCalories: 1800, mealsPerDay: 4, excludedGroups: [] },
-    validation: m.fecha_validacion
-      ? {
-          reviewerId: reportReviewers[0]?.id || '1',
-          validatedAt: `${m.fecha_validacion}T14:00:00Z`,
-          result: m.estado_menu === 'rechazado' ? 'rechazado' : 'aprobado',
-          observations: m.observaciones || '',
-        }
-      : null,
-  };
-});
 
 // Obtiene las dietas guardadas desde el backend
 // SELECTOR DE DIETAS
