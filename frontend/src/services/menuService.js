@@ -339,3 +339,26 @@ export const crearSolicitud = (
     error: null,
   };
 };
+
+
+export const obtenerAlimentosDeMenu = (idMenu) => {
+  const relaciones = contenidoMenuAlimento.filter(
+    (relacion) => relacion.id_menu === Number(idMenu)
+  );
+
+  return relaciones
+    .map((relacion) => {
+      const alimento = alimentos.find(
+        (alimento) => alimento.id_alimento === relacion.id_alimento
+      );
+
+      return alimento
+        ? {
+            ...alimento,
+            cantidad: relacion.cantidad,
+            unidad_medida: relacion.unidad_medida,
+          }
+        : null;
+    })
+    .filter(Boolean);
+};
