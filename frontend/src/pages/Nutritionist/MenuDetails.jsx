@@ -5,12 +5,13 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { ROLES } from "../../data/roles";
 
-import { validarMenu } from "../../services/menuService";
+import { validarMenu,eliminarMenu } from "../../services/menuService";
 import { obtenerDetallesMenu } from "../../services/facades/menusFacade";
 
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { Badge } from "../../components/Badge";
+import { ConfirmModal } from "../../components/ConfirmModal";
 
 // Convierte los valores del backend a etiquetas legibles.
 const ETIQUETAS = {
@@ -67,6 +68,10 @@ export const MenuDetails = () => {
   const [observaciones, setObservaciones] = useState("");
   const [errorObservaciones, setErrorObservaciones] = useState("");
   const [procesando, setProcesando] = useState(false);
+  const [eliminando, setEliminando] = useState(false);
+const [errorEliminar, setErrorEliminar] = useState("");
+const [mostrarConfirmacionEliminar, setMostrarConfirmacionEliminar] =
+  useState(false);
 
   // Permisos del usuario actual.
   const esJefe = user?.rol === ROLES.JEFE;
@@ -141,6 +146,21 @@ export const MenuDetails = () => {
 
   const { menu, dieta } = detalles;
 
+
+// Permisos para eliminar el menú.
+
+const idCreador =
+  menu.id_creador ??
+  menu.id_usuario_creador ??
+  menu.creador?.id_usuario;
+
+const esCreador =
+  Number(idCreador) === Number(user?.id_usuario);
+
+const esBorrador = menu.estado === "borrador";
+
+const puedeEliminar = esBorrador && (esJefe || esCreador);
+
   // Información proporcionada directamente por el backend.
   const alimentos = menu.alimentos || [];
   const grupos = menu.grupos_requeridos || [];
@@ -157,6 +177,31 @@ export const MenuDetails = () => {
         new Date(b.fecha_revision) - new Date(a.fecha_revision)
     )[0] || null;
 
+
+const gestionarEliminacion = async () => {
+  if (!puedeEliminar || eliminando) return;
+
+  try {
+    setEliminando(true);
+    setErrorEliminar("");
+
+    await eliminarMenu(menu.id_menu);
+
+    navigate("/nutricionista/menus", {
+      state: { actualizar: true },
+    });
+  } catch (err) {
+    console.error("Error al eliminar el menú:", err);
+
+    setErrorEliminar(
+      err.response?.data?.mensaje ||
+      err.response?.data?.detail ||
+      "No fue posible eliminar el menú."
+    );
+  } finally {
+    setEliminando(false);
+  }
+};
   // Aprueba o rechaza el menú.
   const gestionarRevision = async (resultado) => {
     if (!esJefe || !esPendiente || procesando) return;
@@ -223,13 +268,26 @@ export const MenuDetails = () => {
           </p>
         </div>
 
-        <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-          <span className="text-xs text-content-muted">
-            #{menu.id_menu}
-          </span>
+       <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+  <span className="text-xs text-content-muted">
+    #{menu.id_menu}
+  </span>
 
-          <Badge status={menu.estado} />
-        </div>
+  <Badge status={menu.estado} />
+
+ {puedeEliminar && (
+  <Button
+    variant="food"
+    onClick={() => {
+      setErrorEliminar("");
+      setMostrarConfirmacionEliminar(true);
+    }}
+    disabled={eliminando || procesando}
+  >
+    Eliminar menú
+  </Button>
+)}
+</div>
       </div>
 
       {/* Información general */}
@@ -722,6 +780,17 @@ export const MenuDetails = () => {
           )}
         </Card>
       )}
+<ConfirmModal
+  abierto={mostrarConfirmacionEliminar}
+  titulo="Eliminar menú"
+  mensaje={`¿Estás segura de que deseas eliminar el menú "${menu.nombre_menu}"? Esta acción no se puede deshacer.`}
+  textoConfirmar="Sí, eliminar"
+  textoCancelar="Cancelar"
+  cargando={eliminando}
+  peligro={true}
+  onConfirmar={gestionarEliminacion}
+  onCancelar={() => setMostrarConfirmacionEliminar(false)}
+/>
 
     </section>
   );

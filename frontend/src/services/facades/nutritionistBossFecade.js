@@ -29,15 +29,15 @@ export const obtenerResumenJefeNutricion = async () => {
   ]);
 
   const pendientes = menus.filter(
-    (menu) => menu.estado_menu === "pendiente"
+    (menu) => menu.estado === "pendiente"
   );
 
   const aprobados = menus.filter(
-    (menu) => menu.estado_menu === "aprobado"
+    (menu) => menu.estado=== "aprobado"
   );
 
   const rechazados = menus.filter(
-    (menu) => menu.estado_menu === "rechazado"
+    (menu) => menu.estado=== "rechazado"
   );
 
   return {
