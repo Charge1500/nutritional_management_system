@@ -5,7 +5,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { ROLES } from "../../data/roles";
 
-import { validarMenu,eliminarMenu } from "../../services/menuService";
+import { validarMenu, eliminarMenu } from "../../services/menuService";
 import { obtenerDetallesMenu } from "../../services/facades/menusFacade";
 
 import { Card } from "../../components/Card";
@@ -69,9 +69,9 @@ export const MenuDetails = () => {
   const [errorObservaciones, setErrorObservaciones] = useState("");
   const [procesando, setProcesando] = useState(false);
   const [eliminando, setEliminando] = useState(false);
-const [errorEliminar, setErrorEliminar] = useState("");
-const [mostrarConfirmacionEliminar, setMostrarConfirmacionEliminar] =
-  useState(false);
+  const [errorEliminar, setErrorEliminar] = useState("");
+  const [mostrarConfirmacionEliminar, setMostrarConfirmacionEliminar] =
+    useState(false);
 
   // Permisos del usuario actual.
   const esJefe = user?.rol === ROLES.JEFE;
@@ -147,19 +147,20 @@ const [mostrarConfirmacionEliminar, setMostrarConfirmacionEliminar] =
   const { menu, dieta } = detalles;
 
 
-// Permisos para eliminar el menú.
+  // Permisos para eliminar el menú.
 
-const idCreador =
-  menu.id_creador ??
-  menu.id_usuario_creador ??
-  menu.creador?.id_usuario;
+  const idCreador =
+    menu.id_creador ??
+    menu.id_usuario_creador ??
+    menu.creador?.id_usuario;
 
-const esCreador =
-  Number(idCreador) === Number(user?.id_usuario);
+  const esCreador =
+    Number(idCreador) === Number(user?.id_usuario);
 
-const esBorrador = menu.estado === "borrador";
+  const esBorrador = menu.estado === "borrador";
 
-const puedeEliminar = esBorrador && (esJefe || esCreador);
+  const puede_editar_eliminar = esBorrador && (esJefe || esCreador);
+
 
   // Información proporcionada directamente por el backend.
   const alimentos = menu.alimentos || [];
@@ -178,30 +179,31 @@ const puedeEliminar = esBorrador && (esJefe || esCreador);
     )[0] || null;
 
 
-const gestionarEliminacion = async () => {
-  if (!puedeEliminar || eliminando) return;
+  const gestionarEliminacion = async () => {
+    if (!puede_editar_eliminar || eliminando) return;
 
-  try {
-    setEliminando(true);
-    setErrorEliminar("");
+    try {
+      setEliminando(true);
+      setErrorEliminar("");
 
-    await eliminarMenu(menu.id_menu);
+      await eliminarMenu(menu.id_menu);
 
-    navigate("/nutricionista/menus", {
-      state: { actualizar: true },
-    });
-  } catch (err) {
-    console.error("Error al eliminar el menú:", err);
+      navigate("/nutricionista/menus", {
+        state: { actualizar: true },
+      });
+    } catch (err) {
+      console.error("Error al eliminar el menú:", err);
 
-    setErrorEliminar(
-      err.response?.data?.mensaje ||
-      err.response?.data?.detail ||
-      "No fue posible eliminar el menú."
-    );
-  } finally {
-    setEliminando(false);
-  }
-};
+      setErrorEliminar(
+        err.response?.data?.mensaje ||
+        err.response?.data?.detail ||
+        "No fue posible eliminar el menú."
+      );
+    } finally {
+      setEliminando(false);
+    }
+  };
+
   // Aprueba o rechaza el menú.
   const gestionarRevision = async (resultado) => {
     if (!esJefe || !esPendiente || procesando) return;
@@ -268,25 +270,35 @@ const gestionarEliminacion = async () => {
           </p>
         </div>
 
-       <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+      <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
   <span className="text-xs text-content-muted">
     #{menu.id_menu}
   </span>
 
   <Badge status={menu.estado} />
 
- {puedeEliminar && (
-  <Button
-    variant="food"
-    onClick={() => {
-      setErrorEliminar("");
-      setMostrarConfirmacionEliminar(true);
-    }}
-    disabled={eliminando || procesando}
-  >
-    Eliminar menú
-  </Button>
-)}
+  {puede_editar_eliminar && (
+    <Button
+      variant="health"
+      onClick={() => navigate(`/nutricionista/menus/${menu.id_menu}/editar`)}
+      disabled={eliminando || procesando}
+    >
+      Editar menú
+    </Button>
+  )}
+
+  {puede_editar_eliminar && (
+    <Button
+      variant="food"
+      onClick={() => {
+        setErrorEliminar("");
+        setMostrarConfirmacionEliminar(true);
+      }}
+      disabled={eliminando || procesando}
+    >
+      Eliminar menú
+    </Button>
+  )}
 </div>
       </div>
 
@@ -452,49 +464,49 @@ const gestionarEliminacion = async () => {
         )}
       </Card>
 
-{/* Restricciones alimentarias de la dieta */}
-<Card className="space-y-5">
-  <div>
-    <h2 className="text-lg font-semibold text-health-700">
-      Restricciones alimentarias
-    </h2>
+      {/* Restricciones alimentarias de la dieta */}
+      <Card className="space-y-5">
+        <div>
+          <h2 className="text-lg font-semibold text-health-700">
+            Restricciones alimentarias
+          </h2>
 
-    <p className="mt-1 text-sm text-content-muted">
-      Límites de consumo establecidos por la dieta asociada a este menú.
-    </p>
-  </div>
-
-  {restricciones.length > 0 ? (
-    <div className="divide-y divide-gray-100 border-t border-gray-100">
-      {restricciones.map((restriccion, index) => (
-        <div
-          key={restriccion.alimento?.id_alimento || index}
-          className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div>
-            <h3 className="font-medium text-content">
-              {restriccion.alimento?.nombre_alimento || "Alimento no disponible"}
-            </h3>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <span className="rounded-lg bg-background px-3 py-2 text-xs font-medium text-content">
-              Mínimo: {restriccion.cantidad_minima ?? "No establecido"}
-            </span>
-
-            <span className="rounded-lg bg-background px-3 py-2 text-xs font-medium text-content">
-              Máximo: {restriccion.cantidad_maxima ?? "No establecido"}
-            </span>
-          </div>
+          <p className="mt-1 text-sm text-content-muted">
+            Límites de consumo establecidos por la dieta asociada a este menú.
+          </p>
         </div>
-      ))}
-    </div>
-  ) : (
-    <p className="rounded-lg bg-background p-4 text-sm text-content-muted">
-      Esta dieta no tiene restricciones alimentarias registradas.
-    </p>
-  )}
-</Card>
+
+        {restricciones.length > 0 ? (
+          <div className="divide-y divide-gray-100 border-t border-gray-100">
+            {restricciones.map((restriccion, index) => (
+              <div
+                key={restriccion.alimento?.id_alimento || index}
+                className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div>
+                  <h3 className="font-medium text-content">
+                    {restriccion.alimento?.nombre_alimento || "Alimento no disponible"}
+                  </h3>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <span className="rounded-lg bg-background px-3 py-2 text-xs font-medium text-content">
+                    Mínimo: {restriccion.cantidad_minima ?? "No establecido"}
+                  </span>
+
+                  <span className="rounded-lg bg-background px-3 py-2 text-xs font-medium text-content">
+                    Máximo: {restriccion.cantidad_maxima ?? "No establecido"}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-lg bg-background p-4 text-sm text-content-muted">
+            Esta dieta no tiene restricciones alimentarias registradas.
+          </p>
+        )}
+      </Card>
 
       {/* Alimentos */}
       <Card className="space-y-5">
@@ -780,17 +792,17 @@ const gestionarEliminacion = async () => {
           )}
         </Card>
       )}
-<ConfirmModal
-  abierto={mostrarConfirmacionEliminar}
-  titulo="Eliminar menú"
-  mensaje={`¿Estás segura de que deseas eliminar el menú "${menu.nombre_menu}"? Esta acción no se puede deshacer.`}
-  textoConfirmar="Sí, eliminar"
-  textoCancelar="Cancelar"
-  cargando={eliminando}
-  peligro={true}
-  onConfirmar={gestionarEliminacion}
-  onCancelar={() => setMostrarConfirmacionEliminar(false)}
-/>
+      <ConfirmModal
+        abierto={mostrarConfirmacionEliminar}
+        titulo="Eliminar menú"
+        mensaje={`¿Estás segura de que deseas eliminar el menú "${menu.nombre_menu}"? Esta acción no se puede deshacer.`}
+        textoConfirmar="Sí, eliminar"
+        textoCancelar="Cancelar"
+        cargando={eliminando}
+        peligro={true}
+        onConfirmar={gestionarEliminacion}
+        onCancelar={() => setMostrarConfirmacionEliminar(false)}
+      />
 
     </section>
   );

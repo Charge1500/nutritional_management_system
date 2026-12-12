@@ -33,6 +33,7 @@ import { ReportDietComparison } from '../pages/Reports/ReportDietComparison';
 import { NutritionalInfoForm } from '../pages/Nutritionist/ NutritionalForm';
 import { MenusAutomaticForm } from '../pages/Nutritionist/MenusAutomaticForm';
 import MenusManualForm from '../pages/Head/MenusManualForm';
+import { MenuEdit } from '../pages/Nutritionist/MenuEdit';
 
 
 
@@ -79,6 +80,7 @@ export function AppRoutes() {
               element={<NutritionalInfoForm />}
             />
             <Route path="/nutricionista/menus/:id" element={<MenuDetails />} />
+            <Route path="/nutricionista/menus/:id/editar" element={ <MenuEdit/> }/>
             <Route path="/nutricionista/valoraciones" element={<Placeholder title="Gestión de Valoraciones" />} />
             <Route path="/nutricionista/solicitudes" element={<Placeholder title="Solicitudes de Pacientes" />} />
             <Route path="/nutricionista/dietas/:id" element={<DietDetails />} />
