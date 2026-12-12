@@ -6,7 +6,9 @@ import {
 import {
   obtenerDietaPorId,
   obtenerDietasAutorizadas,
+  obtenerTodasLasDietas
 } from "../dietService";
+import { obtenerAlimentos } from "../foodService";
 
 // Obtiene toda la información necesaria para mostrar
 // los detalles de un menú y su dieta asociada.
@@ -41,4 +43,25 @@ export const obtenerGruposDeDietaParaMenu = async (idDieta) => {
   const dieta = await obtenerDietaPorId(idDieta);
 
   return dieta.grupos || [];
+};
+
+
+
+
+// Datos iniciales para crear un menú manual.
+export const obtenerDatosNuevoMenuManual = async () => {
+  const [dietas, alimentos] = await Promise.all([
+    obtenerTodasLasDietas("guardado"),
+    obtenerAlimentos({ estado: "guardado" }),
+  ]);
+
+  return {
+    dietas,
+    alimentos,
+  };
+};
+
+// Obtener restricciones de la dieta seleccionada.
+export const obtenerDietaParaMenuManual = async (idDieta) => {
+  return await obtenerDietaPorId(idDieta);
 };

@@ -32,6 +32,7 @@ import { ReportMostUsedFoods } from '../pages/Reports/ReportMostUsedFoods';
 import { ReportDietComparison } from '../pages/Reports/ReportDietComparison';
 import { NutritionalInfoForm } from '../pages/Nutritionist/ NutritionalForm';
 import { MenusAutomaticForm } from '../pages/Nutritionist/MenusAutomaticForm';
+import MenusManualForm from '../pages/Head/MenusManualForm';
 
 
 
@@ -84,9 +85,12 @@ export function AppRoutes() {
             <Route path="/nutricionista/alimentos/:id" element={<FoodDetails />} />
           </Route>
 
-          {/*Rutas exclusivas para Jefe de Nutrición*/}
+          {/* Rutas exclusivas para Jefe de Nutrición */}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.JEFE]} />}>
             <Route path="/jefe" element={<NutritionistBossHome />} />
+
+            {/* Creación manual de menús */}
+            <Route path="/jefe/menus/nuevo/manual" element={<MenusManualForm />} />
 
             <Route path="/jefe/dietas" element={<Diets />} />
             <Route path="/jefe/dietas/nueva" element={<DietForm />} />
@@ -94,7 +98,6 @@ export function AppRoutes() {
             <Route path="/jefe/grupos" element={<NutritionGroups />} />
             <Route path="/jefe/grupos/nuevo" element={<GroupForm />} />
           </Route>
-
           {/*Rutas exclusivas para Admin*/}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
             <Route path="/admin" element={<Placeholder title="Dashboard Admin" />} />

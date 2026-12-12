@@ -25,6 +25,7 @@ export const NAV_LINKS_BY_ROLE = Object.freeze({
     //Funciones operativas de nutricionista(que el jefe también ejerce)
     { name: 'Menús', path: '/nutricionista/menus' },
     { name: 'Nuevo menú', path: '/nutricionista/menus/nuevo' },
+       { name: 'Nuevo menú manual', path: '/jefe/menus/nuevo/manual' },
     { name: 'Alimentos', path: '/nutricionista/alimentos' },
     { name: 'Nuevo alimento', path: '/nutricionista/alimentos/nuevo' },
     { name: 'Fichas nutricionales', path: '/nutricionista/ficha-nutricional' },
@@ -32,6 +33,7 @@ export const NAV_LINKS_BY_ROLE = Object.freeze({
     { name: 'Solicitudes', path: '/nutricionista/solicitudes' },
 
     //Funciones exclusivas de validación y gestión del Jefe
+
     { name: 'Dietas', path: '/jefe/dietas' },
     { name: 'Grupos', path: '/jefe/grupos' },
     { name: 'Reportes', path: '/reportes' },
