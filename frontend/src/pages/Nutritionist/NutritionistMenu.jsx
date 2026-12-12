@@ -139,7 +139,7 @@ export const NutritionistMenu = () => {
   // ============================================================
 
   const crearMenu = () => {
-    navigate("/nutricionista/menus/nuevo");
+    navigate("/nutricionista/menus/nuevo");//automatico
   };
 
   const limpiarFiltros = () => {

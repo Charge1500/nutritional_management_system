@@ -12,7 +12,7 @@ export const NAV_LINKS_BY_ROLE = Object.freeze({
   [ROLES.NUTRICIONISTA]: [
     { name: 'Dashboard', path: '/nutricionista' },
     { name: 'Menús', path: '/nutricionista/menus' },
-    { name: 'Nuevo menú', path: '/nutricionista/menus/nuevo' },
+    { name: 'Nuevo menú', path: '/nutricionista/menus/nuevo' },//automatico
     { name: 'Alimentos', path: '/nutricionista/alimentos' },
     { name: 'Nuevo alimento', path: '/nutricionista/alimentos/nuevo' },
     { name: 'Reportes', path: '/reportes' },

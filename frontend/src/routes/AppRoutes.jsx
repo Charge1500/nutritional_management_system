@@ -31,6 +31,7 @@ import { ReportRevaluationVsRoom } from '../pages/Reports/ReportRevaluationVsRoo
 import { ReportMostUsedFoods } from '../pages/Reports/ReportMostUsedFoods';
 import { ReportDietComparison } from '../pages/Reports/ReportDietComparison';
 import { NutritionalInfoForm } from '../pages/Nutritionist/ NutritionalForm';
+import { MenusAutomaticForm } from '../pages/Nutritionist/MenusAutomaticForm';
 
 
 
@@ -71,7 +72,7 @@ export function AppRoutes() {
             <Route path="/nutricionista/alimentos/:id/editar" element={<FoodForm />} />
             <Route path="/nutricionista/ficha-nutricional" element={<Placeholder title="Fichas Nutricionales" />} />
             <Route path="/nutricionista/menus" element={<NutritionistMenu />} />
-            <Route path="/nutricionista/menus/nuevo" element={<Placeholder title="Crear Menú" />} />
+            <Route path="/nutricionista/menus/nuevo" element={<MenusAutomaticForm />} />
             <Route
               path="/nutricionista/alimentos/:id/ficha"
               element={<NutritionalInfoForm />}
