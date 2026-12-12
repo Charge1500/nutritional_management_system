@@ -1,3 +1,4 @@
+
 import { useAuth } from "../../hooks/useAuth";
 
 import { useEffect, useState } from "react";
@@ -11,7 +12,6 @@ import {
 
 import { MenuCard } from "../../components/nutritionist/MenuCard";
 import { Button } from "../../components/Button";
-
 
 export const NutritionistMenu = () => {
   const navigate = useNavigate();
@@ -56,6 +56,7 @@ export const NutritionistMenu = () => {
         if (componenteActivo) {
           setErrorDietas(
             err.response?.data?.mensaje ||
+            err.response?.data?.detail ||
             "No se pudieron cargar las dietas."
           );
         }
@@ -94,6 +95,7 @@ export const NutritionistMenu = () => {
       }
 
       try {
+        setCargando(true);
         setError("");
 
         const respuesta = await obtenerMenus(filtros);
@@ -105,6 +107,7 @@ export const NutritionistMenu = () => {
         if (componenteActivo) {
           setError(
             err.response?.data?.mensaje ||
+            err.response?.data?.detail ||
             "No se pudieron cargar los menús."
           );
         }
@@ -138,8 +141,13 @@ export const NutritionistMenu = () => {
   // ACCIONES
   // ============================================================
 
-  const crearMenu = () => {
-    navigate("/nutricionista/menus/nuevo");//automatico
+  const crearMenuManual = () => {
+    if (!esJefe) return;
+    navigate("/jefe/menus/nuevo/manual");
+  };
+
+  const crearMenuAutomatico = () => {
+    navigate("/nutricionista/menus/nuevo");
   };
 
   const limpiarFiltros = () => {
@@ -167,9 +175,24 @@ export const NutritionistMenu = () => {
           </p>
         </div>
 
-        <Button variant="food" onClick={crearMenu}>
-          + Generar menú
-        </Button>
+        {/* Botones de creación */}
+        <div className="flex flex-col sm:flex-row gap-3">
+          {esJefe && (
+            <Button
+              variant="secondary"
+              onClick={crearMenuManual}
+            >
+              + Generar menú manual
+            </Button>
+          )}
+
+          <Button
+            variant="food"
+            onClick={crearMenuAutomatico}
+          >
+            + Generar menú automático
+          </Button>
+        </div>
       </div>
 
       {/* Resumen */}
@@ -187,7 +210,6 @@ export const NutritionistMenu = () => {
 
       {/* Filtros */}
       <div className="space-y-4">
-
         <h2 className="text-lg font-semibold text-content">
           Listado de menús
         </h2>
@@ -262,7 +284,6 @@ export const NutritionistMenu = () => {
           >
             Limpiar filtros
           </Button>
-
         </div>
 
         {errorDietas && (
@@ -305,7 +326,6 @@ export const NutritionistMenu = () => {
           </p>
         </div>
       )}
-
     </section>
   );
 };
