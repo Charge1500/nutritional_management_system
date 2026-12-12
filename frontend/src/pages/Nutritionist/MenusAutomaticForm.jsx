@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -5,6 +6,9 @@ import { Input } from "../../components/Input";
 import { Select } from "../../components/Select";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+
+import { MenuProportions } from "../../components/menus/MenusProportions";
+import { MenuGroupSelector } from "../../components/menus/MenuGroupSelector"; 
 
 import {
   obtenerDatosNuevoMenuAutomatico,
@@ -205,7 +209,7 @@ export const MenusAutomaticForm = () => {
         postre: Number(proporciones.postre),
         bebida: Number(proporciones.bebida),
       },
-      grupos_requeridos: gruposSeleccionados,
+      grupos_requeridos: gruposSeleccionados.map(Number),
     };
 
     try {
@@ -213,7 +217,6 @@ export const MenusAutomaticForm = () => {
 
       await crearMenuAutomatico(datosMenu);
 
-      // Volver al listado después de crear el menú
       navigate("/nutricionista/menus", {
         state: { actualizar: true },
       });
@@ -312,158 +315,20 @@ export const MenusAutomaticForm = () => {
             </div>
           </Card>
 
-          {/* Proporciones */}
-          <Card>
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-lg font-semibold text-surface-primary">
-                  Distribución de alimentos
-                </h2>
+          {/* Componentes reutilizables */}
+          <MenuProportions
+            proporciones={proporciones}
+            onChange={handleProporcionChange}
+            error={errores.proporciones}
+          />
 
-                <p className="text-sm text-surface-muted mt-1">
-                  Define qué porcentaje del menú corresponderá a cada
-                  tipo de preparación. La suma debe ser 100%.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Input
-                  label="Entrantes (%)"
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="1"
-                  value={proporciones.entrante}
-                  onChange={(e) =>
-                    handleProporcionChange("entrante", e.target.value)
-                  }
-                />
-
-                <Input
-                  label="Platos fuertes (%)"
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="1"
-                  value={proporciones.plato_fuerte}
-                  onChange={(e) =>
-                    handleProporcionChange(
-                      "plato_fuerte",
-                      e.target.value
-                    )
-                  }
-                />
-
-                <Input
-                  label="Postres (%)"
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="1"
-                  value={proporciones.postre}
-                  onChange={(e) =>
-                    handleProporcionChange("postre", e.target.value)
-                  }
-                />
-
-                <Input
-                  label="Bebidas (%)"
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="1"
-                  value={proporciones.bebida}
-                  onChange={(e) =>
-                    handleProporcionChange("bebida", e.target.value)
-                  }
-                />
-              </div>
-
-              <div className="flex justify-between items-center p-3 rounded-lg bg-surface-secondary">
-                <span className="text-sm text-surface-muted">
-                  Total de proporciones
-                </span>
-
-                <span
-                  className={`font-semibold ${
-                    Object.values(proporciones).every((v) => v !== "") &&
-                    Object.values(proporciones).reduce(
-                      (total, valor) => total + Number(valor),
-                      0
-                    ) === 100
-                      ? "text-status-success"
-                      : "text-status-error"
-                  }`}
-                >
-                  {Object.values(proporciones).reduce(
-                    (total, valor) => total + (Number(valor) || 0),
-                    0
-                  )}%
-                </span>
-              </div>
-
-              {errores.proporciones && (
-                <p className="text-sm text-status-error">
-                  {errores.proporciones}
-                </p>
-              )}
-            </div>
-          </Card>
-
-          {/* Grupos nutricionales */}
-          <Card>
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-lg font-semibold text-surface-primary">
-                  Grupos nutricionales requeridos
-                </h2>
-
-                <p className="text-sm text-surface-muted mt-1">
-                  Selecciona los grupos que deben considerarse al
-                  generar el menú. Solo aparecen los grupos de la dieta
-                  seleccionada.
-                </p>
-              </div>
-
-              {!idDieta ? (
-                <p className="text-sm text-surface-muted">
-                  Primero debes seleccionar una dieta.
-                </p>
-              ) : cargandoGrupos ? (
-                <p className="text-sm text-surface-muted">
-                  Cargando grupos nutricionales...
-                </p>
-              ) : grupos.length === 0 ? (
-                <p className="text-sm text-surface-muted">
-                  Esta dieta no tiene grupos nutricionales asociados.
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {grupos.map((grupo) => {
-                    const idGrupo = grupo.id_grupo_nutricional;
-
-                    return (
-                      <label
-                        key={idGrupo}
-                        className="flex items-center gap-3 p-3 rounded-lg border border-surface-border cursor-pointer hover:bg-surface-secondary transition-colors"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={gruposSeleccionados.includes(idGrupo)}
-                          onChange={() => handleGrupoChange(idGrupo)}
-                          className="accent-health-600"
-                        />
-
-                        <span className="text-sm text-surface-primary">
-                          {grupo.nombre_grupo}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </Card>
+          <MenuGroupSelector
+            grupos={grupos}
+            gruposSeleccionados={gruposSeleccionados}
+            onChange={handleGrupoChange}
+            idDieta={idDieta}
+            cargando={cargandoGrupos}
+          />
 
           {/* Acciones */}
           <div className="flex justify-end gap-3">
@@ -489,4 +354,3 @@ export const MenusAutomaticForm = () => {
     </div>
   );
 };
-

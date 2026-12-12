@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { ManualFoodSelector } from "../../components/Head/ManualFoodSelector";
+import { ManualFoodSelector } from "../../components/menus/ManualFoodSelector"; 
 
 import { Input } from "../../components/Input";
 import { Select } from "../../components/Select";
