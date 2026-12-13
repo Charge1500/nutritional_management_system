@@ -12,3 +12,42 @@ export const obtenerNutricionistas = async () => {
   const { data } = await api.get("/nutricionistas");
   return data;
 };
+// Obtiene todos los usuarios registrados.
+// Permite filtrar por rol y estado de cuenta.
+export const obtenerUsuarios = async (filtros = {}) => {
+  const { data } = await api.get("/usuarios", {
+    params: filtros,
+  });
+
+  return data;
+};
+
+// Crea una cuenta de administrador o nutricionista.
+export const crearUsuario = async (usuario) => {
+  const { data } = await api.post("/usuarios", usuario);
+
+  return data;
+};
+
+// Obtiene los pacientes registrados.
+export const obtenerPacientes = async (filtros = {}) => {
+  const { data } = await api.get("/pacientes", {
+    params: filtros,
+  });
+
+  return data;
+};
+
+// Obtiene los pacientes pendientes de activación.
+export const obtenerPacientesPendientes = async () => {
+  return obtenerPacientes({
+    estado_cuenta: "pendiente",
+  });
+};
+
+// Registra un nuevo paciente.
+export const registrarPaciente = async (paciente) => {
+  const { data } = await api.post("/pacientes", paciente);
+
+  return data;
+};
