@@ -403,17 +403,18 @@ export const FoodForm = () => {
 
       {/* Composición e ingredientes */}
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
-        <FoodCompositionSection
-          tipoAlimento={formulario.tipo_alimento}
-          idsIngredientes={formulario.ids_ingredientes}
-          alimentosDisponibles={alimentosDisponibles}
-          onTipoAlimentoChange={(valor) =>
-            actualizarCampo("tipo_alimento", valor)
-          }
-          onIngredientesChange={(valor) =>
-            actualizarCampo("ids_ingredientes", valor)
-          }
-        />
+       <FoodCompositionSection
+  tipoAlimento={formulario.tipo_alimento}
+  idsIngredientes={formulario.ids_ingredientes}
+  alimentosDisponibles={alimentosDisponibles}
+  onTipoAlimentoChange={(valor) =>
+    actualizarCampo("tipo_alimento", valor)
+  }
+  onIngredientesChange={(valor) =>
+    actualizarCampo("ids_ingredientes", valor)
+  }
+  esEdicion={esEdicion}
+/>
 
         <FieldError
           mensaje={

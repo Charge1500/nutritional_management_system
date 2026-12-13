@@ -2,7 +2,9 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 
-import { obtenerAlimentoPorId } from "../../services/foodService";
+import { obtenerAlimentoPorId,
+  eliminarAlimento
+ } from "../../services/foodService";
 
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
@@ -13,6 +15,7 @@ import { useApiError } from "../../hooks/useApiError";
 
 import { NutritionalInfoSections } from "../../components/nutritionist/NutritionalInfo";
 import { formatearFecha } from "../../utils/dateUtils";
+import { ConfirmModal } from "../../components/ConfirmModal";
 
 const TIPOS_PREPARACION = [
   { value: "entrante", label: "Entrante" },
@@ -59,13 +62,23 @@ export const FoodDetails = () => {
 
   const [food, setFood] = useState(null);
   const [cargando, setCargando] = useState(true);
+  const [modalEliminarAbierto, setModalEliminarAbierto] = useState(false);
   const [intentoCarga, setIntentoCarga] = useState(0);
+  
 
   const {
     error,
     manejarError,
     limpiarErrores,
   } = useApiError();
+
+  const [eliminando, setEliminando] = useState(false);
+
+const {
+  error: errorEliminar,
+  manejarError: manejarErrorEliminar,
+  limpiarErrores: limpiarErrorEliminar,
+} = useApiError();
 
   // Carga el alimento desde el backend.
   useEffect(() => {
@@ -187,6 +200,32 @@ export const FoodDetails = () => {
     navigate(`/nutricionista/alimentos/${food.id_alimento}/ficha`);
   };
 
+
+  const handleEliminar = async () => {
+  if (eliminando) return;
+
+  try {
+    setEliminando(true);
+    limpiarErrorEliminar();
+
+    await eliminarAlimento(food.id_alimento);
+
+    const rutaBase =
+      user.rol === "jefe" ? "/jefe" : "/nutricionista";
+
+    navigate(`${rutaBase}/alimentos`, {
+      replace: true,
+      state: { actualizar: true },
+    });
+
+  } catch (err) {
+    manejarErrorEliminar(err);
+  } finally {
+    setEliminando(false);
+    setModalEliminarAbierto(false);
+  }
+};
+
   // Estado del alimento.
   const estilosEstado = {
     aprobado: "bg-status-approved/10 text-status-approved",
@@ -221,24 +260,52 @@ export const FoodDetails = () => {
           Volver a alimentos
         </Button>
 
-        {puedeEditar && (
-          <div className="flex flex-wrap gap-3">
-            <Button
-              variant="outline"
-              onClick={handleEditarFicha}
-            >
-              {food.ficha?.informacion_nutricional
-                ? "Editar ficha nutricional"
-                : "Agregar ficha nutricional"}
-            </Button>
+      {puedeEditar && (
+  <div className="flex flex-wrap gap-3">
 
-            <Button variant="health" onClick={handleEditar}>
-              Editar alimento
-            </Button>
-          </div>
-        )}
+    <Button
+      variant="outline"
+      onClick={handleEditarFicha}
+      disabled={eliminando}
+    >
+      {food.ficha?.informacion_nutricional
+        ? "Editar ficha nutricional"
+        : "Agregar ficha nutricional"}
+    </Button>
+
+    <Button
+      variant="health"
+      onClick={handleEditar}
+      disabled={eliminando}
+    >
+      Editar alimento
+    </Button>
+
+  <Button
+  variant="food"
+  onClick={() => {
+    limpiarErrorEliminar();
+    setModalEliminarAbierto(true);
+  }}
+  disabled={eliminando}
+>
+  Eliminar alimento
+</Button>
+
+  </div>
+)}
       </div>
+{errorEliminar && (
+  <div className="space-y-2">
+    <ApiError mensaje={errorEliminar.mensaje} />
 
+    {errorEliminar.codigo && (
+      <p className="text-xs text-content-muted">
+        Código: {errorEliminar.codigo}
+      </p>
+    )}
+  </div>
+)}
       {/* Encabezado principal */}
       <header className="rounded-2xl border border-gray-200 bg-surface p-6 shadow-soft sm:p-8">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
@@ -449,7 +516,17 @@ export const FoodDetails = () => {
 
         </div>
       </Card>
-
+<ConfirmModal
+  abierto={modalEliminarAbierto}
+  titulo="Eliminar alimento"
+  mensaje={`¿Estás segura de que deseas eliminar "${food.nombre_alimento}"? Esta acción no se puede deshacer.`}
+  textoConfirmar="Eliminar alimento"
+  textoCancelar="Cancelar"
+  cargando={eliminando}
+  peligro={true}
+  onConfirmar={handleEliminar}
+  onCancelar={() => setModalEliminarAbierto(false)}
+/>
     </section>
   );
 };
