@@ -21,6 +21,7 @@ import { Button } from "../../components/Button";
 import { useAuth } from "../../hooks/useAuth";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { ROLES } from "../../data/roles";
+import { formatearFecha } from "../../utils/dateUtils";
 
 
 export const DietDetails = () => {
@@ -221,15 +222,7 @@ export const DietDetails = () => {
   const grupos = dieta?.grupos ?? [];
   const restricciones = dieta?.restricciones ?? [];
 
-  // Formateamos la fecha de creación.
-  const fechaCreacion = dieta?.fecha_creacion
-    ? new Date(dieta.fecha_creacion).toLocaleDateString("es", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-      })
-    : "No disponible";
-
+ 
   // Estado de carga.
   if (cargando) {
     return (
@@ -421,7 +414,7 @@ export const DietDetails = () => {
             </p>
 
             <p className="mt-1 font-medium text-content">
-              {fechaCreacion}
+              {formatearFecha(dieta.fecha_creacion)}
             </p>
           </div>
         </div>

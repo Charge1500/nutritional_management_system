@@ -8,6 +8,7 @@ import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { useAuth } from "../../hooks/useAuth";
 import { NutritionalInfoSections } from "../../components/nutritionist/NutritionalInfo";
+import { formatearFecha } from "../../utils/dateUtils";
 const TIPOS_PREPARACION = [
   { value: "entrante", label: "Entrante" },
   { value: "plato_fuerte", label: "Plato fuerte" },
@@ -161,10 +162,7 @@ export const FoodDetails = () => {
   const tipoAlimento =
     food.tipo_alimento === "compuesto" ? "Compuesto" : "Simple";
 
-  // Fecha de creación.
-  const fechaCreacion = food.fecha_creacion
-    ? new Date(food.fecha_creacion).toLocaleDateString()
-    : "No disponible";
+
 
   return (
     <section className="mx-auto max-w-7xl space-y-6 pb-8">
@@ -267,7 +265,7 @@ export const FoodDetails = () => {
 
           <InfoItem
             label="Fecha de creación"
-            value={fechaCreacion}
+            value={formatearFecha(food.fecha_creacion)}
           />
 
         </div>

@@ -28,7 +28,6 @@ export const NAV_LINKS_BY_ROLE = Object.freeze({
        { name: 'Nuevo menú manual', path: '/jefe/menus/nuevo/manual' },
     { name: 'Alimentos', path: '/nutricionista/alimentos' },
     { name: 'Nuevo alimento', path: '/nutricionista/alimentos/nuevo' },
-    { name: 'Fichas nutricionales', path: '/nutricionista/ficha-nutricional' },
     { name: 'Valoraciones', path: '/nutricionista/valoraciones' },
     { name: 'Solicitudes', path: '/nutricionista/solicitudes' },
 

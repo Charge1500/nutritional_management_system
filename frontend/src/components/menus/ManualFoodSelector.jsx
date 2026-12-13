@@ -198,81 +198,80 @@ export const ManualFoodSelector = ({
         )}
       </section>
 
-      {/* Alimentos seleccionados */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h3 className="text-base font-semibold text-surface-primary">
-              Alimentos seleccionados
-            </h3>
-            <p className="text-sm text-surface-muted mt-1">
-              Revisa los alimentos que formarán parte del menú.
-            </p>
+     {/* Alimentos seleccionados */}
+<section className="space-y-3">
+  <div className="flex items-center justify-between gap-3">
+    <div>
+      <h3 className="text-base font-semibold text-surface-primary">
+        Alimentos seleccionados
+      </h3>
+      <p className="text-sm text-surface-muted mt-1">
+        Revisa los alimentos que formarán parte del menú.
+      </p>
+    </div>
+
+    <span className="text-sm font-semibold text-surface-primary">
+      {idsNormalizados.length}
+    </span>
+  </div>
+
+  {idsNormalizados.length === 0 ? (
+    <p className="text-sm text-surface-muted py-4 text-center">
+      Todavía no has seleccionado alimentos.
+    </p>
+  ) : (
+    <div className="space-y-2">
+      {idsNormalizados.map((idAlimento) => {
+        const alimento = alimentosSeleccionados.find(
+          (item) => Number(item.id_alimento) === idAlimento
+        );
+
+        const esObligatorio = idsObligatorios.includes(idAlimento);
+
+        return (
+          <div
+            key={idAlimento}
+            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3 rounded-lg border border-surface-border"
+          >
+            <div>
+              <p className="font-medium text-surface-primary">
+                {alimento?.nombre_alimento || `Alimento #${idAlimento}`}
+              </p>
+
+              {esObligatorio && (
+                <span className="text-xs text-status-success">
+                  Obligatorio para esta dieta
+                </span>
+              )}
+
+              {alimento && (
+                <p className="text-xs text-surface-muted mt-1">
+                  {alimento.tipo_preparacion?.replaceAll("_", " ")}
+                  {alimento.nivel_calorico &&
+                    ` · Nivel calórico: ${alimento.nivel_calorico}`}
+                </p>
+              )}
+            </div>
+
+            {esObligatorio ? (
+              <span className="text-xs font-medium text-status-success">
+                No se puede quitar
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => quitarAlimento(idAlimento)}
+                className="px-3 py-2 rounded-lg text-sm font-medium text-status-error hover:bg-status-error/10 transition-colors"
+              >
+                Quitar
+              </button>
+            )}
           </div>
-
-          <span className="text-sm font-semibold text-surface-primary">
-            {idsNormalizados.length}
-          </span>
-        </div>
-
-        {idsNormalizados.length === 0 ? (
-          <p className="text-sm text-surface-muted py-4 text-center">
-            Todavía no has seleccionado alimentos.
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {idsNormalizados.map((idAlimento) => {
-              const alimento = alimentos.find(
-                (item) => Number(item.id_alimento) === idAlimento
-              );
-
-              const esObligatorio = idsObligatorios.includes(idAlimento);
-
-              return (
-                <div
-                  key={idAlimento}
-                  className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3 rounded-lg border border-surface-border"
-                >
-                  <div>
-                    <p className="font-medium text-surface-primary">
-                      {alimento?.nombre_alimento ||
-                        `Alimento #${idAlimento}`}
-                    </p>
-
-                    {esObligatorio && (
-                      <span className="text-xs text-status-success">
-                        Obligatorio para esta dieta
-                      </span>
-                    )}
-
-                    {alimento && (
-                      <p className="text-xs text-surface-muted mt-1">
-                        {alimento.tipo_preparacion?.replaceAll("_", " ")}
-                        {alimento.nivel_calorico &&
-                          ` · Nivel calórico: ${alimento.nivel_calorico}`}
-                      </p>
-                    )}
-                  </div>
-
-                  {esObligatorio ? (
-                    <span className="text-xs font-medium text-status-success">
-                      No se puede quitar
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => quitarAlimento(idAlimento)}
-                      className="px-3 py-2 rounded-lg text-sm font-medium text-status-error hover:bg-status-error/10 transition-colors"
-                    >
-                      Quitar
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+        );
+      })}
+    </div>
+  )}
+</section>
     </div>
   );
 };
