@@ -31,6 +31,9 @@ import { ReportRevaluationVsRoom } from '../pages/Reports/ReportRevaluationVsRoo
 import { ReportMostUsedFoods } from '../pages/Reports/ReportMostUsedFoods';
 import { ReportDietComparison } from '../pages/Reports/ReportDietComparison';
 import { NutritionalInfoForm } from '../pages/Nutritionist/ NutritionalForm';
+import { MenusAutomaticForm } from '../pages/Nutritionist/MenusAutomaticForm';
+import MenusManualForm from '../pages/Head/MenusManualForm';
+import { MenuEdit } from '../pages/Nutritionist/MenuEdit';
 
 
 
@@ -71,21 +74,25 @@ export function AppRoutes() {
             <Route path="/nutricionista/alimentos/:id/editar" element={<FoodForm />} />
             <Route path="/nutricionista/ficha-nutricional" element={<Placeholder title="Fichas Nutricionales" />} />
             <Route path="/nutricionista/menus" element={<NutritionistMenu />} />
-            <Route path="/nutricionista/menus/nuevo" element={<Placeholder title="Crear Menú" />} />
+            <Route path="/nutricionista/menus/nuevo" element={<MenusAutomaticForm />} />
             <Route
               path="/nutricionista/alimentos/:id/ficha"
               element={<NutritionalInfoForm />}
             />
             <Route path="/nutricionista/menus/:id" element={<MenuDetails />} />
+            <Route path="/nutricionista/menus/:id/editar" element={ <MenuEdit/> }/>
             <Route path="/nutricionista/valoraciones" element={<Placeholder title="Gestión de Valoraciones" />} />
             <Route path="/nutricionista/solicitudes" element={<Placeholder title="Solicitudes de Pacientes" />} />
             <Route path="/nutricionista/dietas/:id" element={<DietDetails />} />
             <Route path="/nutricionista/alimentos/:id" element={<FoodDetails />} />
           </Route>
 
-          {/*Rutas exclusivas para Jefe de Nutrición*/}
+          {/* Rutas exclusivas para Jefe de Nutrición */}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.JEFE]} />}>
             <Route path="/jefe" element={<NutritionistBossHome />} />
+
+            {/* Creación manual de menús */}
+            <Route path="/jefe/menus/nuevo/manual" element={<MenusManualForm />} />
 
             <Route path="/jefe/dietas" element={<Diets />} />
             <Route path="/jefe/dietas/nueva" element={<DietForm />} />
@@ -93,7 +100,6 @@ export function AppRoutes() {
             <Route path="/jefe/grupos" element={<NutritionGroups />} />
             <Route path="/jefe/grupos/nuevo" element={<GroupForm />} />
           </Route>
-
           {/*Rutas exclusivas para Admin*/}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
             <Route path="/admin" element={<Placeholder title="Dashboard Admin" />} />
