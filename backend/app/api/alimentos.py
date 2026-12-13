@@ -101,9 +101,9 @@ def delete_food(
     food_id: int,
     db: Connection = Depends(get_db),
     mongo_db: Database = Depends(get_mongo_db),
-    user: dict = Depends(require_role("admin")),
+    user: dict = Depends(require_role("nutricionista")),
 ):
-    if not alimento_service.delete_food(db, food_id):
+    if not alimento_service.delete_food(db, food_id, user["id_usuario"]):
         raise AppError(404, "NO_ENCONTRADO", "El alimento no existe.")
     ficha_service.delete_sheet(mongo_db, food_id)  # primero PostgreSQL, después la ficha en Mongo
     return Response(status_code=204)
