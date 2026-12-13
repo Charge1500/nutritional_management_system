@@ -35,7 +35,7 @@ import { MenusAutomaticForm } from '../pages/Nutritionist/MenusAutomaticForm';
 import MenusManualForm from '../pages/Head/MenusManualForm';
 import { MenuEdit } from '../pages/Nutritionist/MenuEdit';
 import { AdminHome } from '../pages/Admin/AdminHome';
-
+import { AdminUsers } from '../pages/Admin/AdminUsers';
 
 // Componente temporal: cada *compañero* lo sustituye por su página real
 const Placeholder = ({ title }) => (
@@ -103,7 +103,7 @@ export function AppRoutes() {
           {/*Rutas exclusivas para Admin*/}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
           <Route path="/admin" element={<AdminHome />} />
-            <Route path="/admin/usuarios" element={<Placeholder title="Gestión de Usuarios" />} />
+          <Route path="/admin/usuarios" element={<AdminUsers />} />
             <Route path="/admin/alimentos" element={<Placeholder title="Auditoría de Alimentos" />} />
             <Route path="/admin/solicitudes" element={<Placeholder title="Auditoría de Solicitudes" />} />
           </Route>
