@@ -1,11 +1,14 @@
-
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../../hooks/useAuth";
 import { ROLES } from "../../data/roles";
 
-import { validarMenu, eliminarMenu } from "../../services/menuService";
+import {
+  validarMenu,
+  eliminarMenu,
+  enviarMenuRevision,
+} from "../../services/menuService";
 import { obtenerDetallesMenu } from "../../services/facades/menusFacade";
 
 import { Card } from "../../components/Card";
@@ -72,6 +75,11 @@ export const MenuDetails = () => {
   const [errorEliminar, setErrorEliminar] = useState("");
   const [mostrarConfirmacionEliminar, setMostrarConfirmacionEliminar] =
     useState(false);
+
+  const [mostrarConfirmacionRevision, setMostrarConfirmacionRevision] =
+    useState(false);
+  const [enviandoRevision, setEnviandoRevision] = useState(false);
+  const [errorRevision, setErrorRevision] = useState("");
 
   // Permisos del usuario actual.
   const esJefe = user?.rol === ROLES.JEFE;
@@ -158,8 +166,17 @@ export const MenuDetails = () => {
     Number(idCreador) === Number(user?.id_usuario);
 
   const esBorrador = menu.estado === "borrador";
+  const esRechazado = menu.estado === "rechazado";
 
-  const puede_editar_eliminar = esBorrador && (esJefe || esCreador);
+  // Permiso general: el jefe o el nutricionista creador pueden gestionar el menú.
+  const puedeGestionarMenu = esJefe || esCreador;
+
+  // Editar y eliminar solo están permitidos mientras el menú sea borrador.
+  const puede_editar_eliminar = esBorrador && puedeGestionarMenu;
+
+  // Una solicitud puede enviarse desde borrador o después de un rechazo.
+  const puedeEnviarRevision =
+    (esBorrador || esRechazado) && puedeGestionarMenu;
 
 
   // Información proporcionada directamente por el backend.
@@ -201,6 +218,39 @@ export const MenuDetails = () => {
       );
     } finally {
       setEliminando(false);
+    }
+  };
+
+  // Envía el menú al proceso de revisión.
+  const gestionarEnvioRevision = async () => {
+    // Se vuelve a comprobar el permiso y el estado antes de llamar al backend.
+    const estadoPermiteEnvio =
+      menu.estado === "borrador" || menu.estado === "rechazado";
+
+    if (!puedeGestionarMenu || !estadoPermiteEnvio || enviandoRevision) {
+      return;
+    }
+
+    try {
+      setEnviandoRevision(true);
+      setErrorRevision("");
+
+      // El endpoint solo necesita el ID; no recibe body.
+      await enviarMenuRevision(menu.id_menu);
+
+      navigate(esJefe ? "/jefe/menus" : "/nutricionista/menus", {
+        state: { actualizar: true },
+      });
+    } catch (err) {
+      console.error("Error al enviar el menú a revisión:", err);
+
+      setErrorRevision(
+        err.response?.data?.mensaje ||
+        err.response?.data?.detail ||
+        "No fue posible enviar el menú a revisión."
+      );
+    } finally {
+      setEnviandoRevision(false);
     }
   };
 
@@ -270,36 +320,55 @@ export const MenuDetails = () => {
           </p>
         </div>
 
-      <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-  <span className="text-xs text-content-muted">
-    #{menu.id_menu}
-  </span>
+        <div className="flex shrink-0 flex-col items-start gap-3 sm:items-end">
+          <span className="text-xs text-content-muted">#{menu.id_menu}</span>
 
-  <Badge status={menu.estado} />
+          <Badge status={menu.estado} />
 
-  {puede_editar_eliminar && (
-    <Button
-      variant="health"
-      onClick={() => navigate(`/nutricionista/menus/${menu.id_menu}/editar`)}
-      disabled={eliminando || procesando}
-    >
-      Editar menú
-    </Button>
-  )}
+          {(puede_editar_eliminar || puedeEnviarRevision) && (
+            <div className="flex flex-wrap gap-2 sm:justify-end">
+              {puede_editar_eliminar && (
+                <Button
+                  variant="health"
+                  onClick={() =>
+                    navigate(`/nutricionista/menus/${menu.id_menu}/editar`)
+                  }
+                  disabled={eliminando || enviandoRevision || procesando}
+                >
+                  Editar menú
+                </Button>
+              )}
 
-  {puede_editar_eliminar && (
-    <Button
-      variant="food"
-      onClick={() => {
-        setErrorEliminar("");
-        setMostrarConfirmacionEliminar(true);
-      }}
-      disabled={eliminando || procesando}
-    >
-      Eliminar menú
-    </Button>
-  )}
-</div>
+              {puedeEnviarRevision && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setErrorRevision("");
+                    setMostrarConfirmacionRevision(true);
+                  }}
+                  disabled={eliminando || enviandoRevision || procesando}
+                  className="border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 focus:ring-blue-500"
+                >
+                  Enviar a revisión
+                </Button>
+              )}
+
+              {puede_editar_eliminar && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setErrorEliminar("");
+                    setMostrarConfirmacionEliminar(true);
+                  }}
+                  disabled={eliminando || enviandoRevision || procesando}
+                  className="border-red-200 bg-red-50 text-red-700 hover:bg-red-100 focus:ring-red-500"
+                >
+                  Eliminar menú
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Información general */}
@@ -792,6 +861,23 @@ export const MenuDetails = () => {
           )}
         </Card>
       )}
+      <ConfirmModal
+        abierto={mostrarConfirmacionRevision}
+        titulo="Enviar menú a revisión"
+        mensaje={errorRevision || `¿Estás segura de que deseas enviar el menú "${menu.nombre_menu}" a revisión? El menú pasará al estado pendiente y quedará a la espera de la evaluación del jefe de nutrición.`}
+        textoConfirmar="Sí, enviar a revisión"
+        textoCancelar="Cancelar"
+        cargando={enviandoRevision}
+        onConfirmar={gestionarEnvioRevision}
+        onCancelar={() => {
+          if (!enviandoRevision) {
+            setMostrarConfirmacionRevision(false);
+            setErrorRevision("");
+          }
+        }}
+      />
+
+
       <ConfirmModal
         abierto={mostrarConfirmacionEliminar}
         titulo="Eliminar menú"
