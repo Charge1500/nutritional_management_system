@@ -183,12 +183,12 @@ const {
 
   const nombreNutricionista = creador?.nombre ?? "Usuario no disponible";
 
-  // El creador y el jefe de nutrición pueden editar.
+  // El creador puede editar.
   const puedeEditar =
     Boolean(user) &&
     (
-      user.id_usuario === food.id_creador ||
-      user.rol === "jefe"
+      user.id_usuario === food.id_creador 
+  
     );
 
   // Navega al formulario en modo edición.
