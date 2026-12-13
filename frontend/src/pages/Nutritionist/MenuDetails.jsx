@@ -169,14 +169,8 @@ export const MenuDetails = () => {
   const esRechazado = menu.estado === "rechazado";
 
   // Permiso general: el jefe o el nutricionista creador pueden gestionar el menú.
-  const puedeGestionarMenu = esJefe || esCreador;
+  const puedeGestionarMenu = (esJefe || esCreador ) &&(esBorrador || esRechazado);
 
-  // Editar y eliminar solo están permitidos mientras el menú sea borrador.
-  const puede_editar_eliminar = esBorrador && puedeGestionarMenu;
-
-  // Una solicitud puede enviarse desde borrador o después de un rechazo.
-  const puedeEnviarRevision =
-    (esBorrador || esRechazado) && puedeGestionarMenu;
 
 
   // Información proporcionada directamente por el backend.
@@ -197,7 +191,7 @@ export const MenuDetails = () => {
 
 
   const gestionarEliminacion = async () => {
-    if (!puede_editar_eliminar || eliminando) return;
+    if (!puedeGestionarMenu || eliminando) return;
 
     try {
       setEliminando(true);
@@ -325,9 +319,9 @@ export const MenuDetails = () => {
 
           <Badge status={menu.estado} />
 
-          {(puede_editar_eliminar || puedeEnviarRevision) && (
+          {(puedeGestionarMenu) && (
             <div className="flex flex-wrap gap-2 sm:justify-end">
-              {puede_editar_eliminar && (
+              
                 <Button
                   variant="health"
                   onClick={() =>
@@ -337,9 +331,9 @@ export const MenuDetails = () => {
                 >
                   Editar menú
                 </Button>
-              )}
+              
 
-              {puedeEnviarRevision && (
+             
                 <Button
                   variant="outline"
                   onClick={() => {
@@ -351,9 +345,9 @@ export const MenuDetails = () => {
                 >
                   Enviar a revisión
                 </Button>
-              )}
+            
 
-              {puede_editar_eliminar && (
+          
                 <Button
                   variant="outline"
                   onClick={() => {
@@ -365,7 +359,7 @@ export const MenuDetails = () => {
                 >
                   Eliminar menú
                 </Button>
-              )}
+            
             </div>
           )}
         </div>
