@@ -1,47 +1,45 @@
-import { ROLES } from '../data/roles';
+import { ROLES } from "../data/roles";
 
 // Enlaces del Sidebar por rol
 export const NAV_LINKS_BY_ROLE = Object.freeze({
   [ROLES.PACIENTE]: [
-    { name: 'Dashboard', path: '/paciente' },
-    { name: 'Mis menús', path: '/paciente/menus' },
-    { name: 'Registrar consumo', path: '/paciente/consumo' },
-    { name: 'Solicitar revaloración', path: '/paciente/revaloracion' },
-    { name: 'Mis valoraciones', path: '/paciente/valoraciones' },
+    { name: "Dashboard", path: "/paciente" },
+    { name: "Mis menús", path: "/paciente/menus" },
+    { name: "Registrar consumo", path: "/paciente/consumo" },
+    { name: "Solicitar revaloración", path: "/paciente/revaloracion" },
+    { name: "Mis valoraciones", path: "/paciente/valoraciones" },
   ],
   [ROLES.NUTRICIONISTA]: [
-    { name: 'Dashboard', path: '/nutricionista' },
-    { name: 'Menús', path: '/nutricionista/menus' },
+    { name: "Dashboard", path: "/nutricionista" },
+    { name: "Menús", path: "/nutricionista/menus" },
 
-    { name: 'Alimentos', path: '/nutricionista/alimentos' },
-   
-    { name: 'Reportes', path: '/reportes' },
-    { name: 'Valoraciones', path: '/nutricionista/valoraciones' },
-    { name: 'Solicitudes', path: '/nutricionista/solicitudes' },
+    { name: "Alimentos", path: "/nutricionista/alimentos" },
+    { name: "Reportes", path: "/reportes" },
+    { name: "Valoraciones", path: "/nutricionista/valoraciones" },
+    { name: "Solicitudes", path: "/nutricionista/solicitudes" },
   ],
   [ROLES.JEFE]: [
-    { name: 'Dashboard', path: '/jefe' },
+    { name: "Dashboard", path: "/jefe" },
 
     //Funciones operativas de nutricionista(que el jefe también ejerce)
-    { name: 'Menús', path: '/nutricionista/menus' },
-  
-  
-    { name: 'Alimentos', path: '/nutricionista/alimentos' },
- 
-    { name: 'Valoraciones', path: '/nutricionista/valoraciones' },
-    { name: 'Solicitudes', path: '/nutricionista/solicitudes' },
+    { name: "Menús", path: "/nutricionista/menus" },
+
+    { name: "Alimentos", path: "/nutricionista/alimentos" },
 
     //Funciones exclusivas de validación y gestión del Jefe
 
-    { name: 'Dietas', path: '/jefe/dietas' },
-    { name: 'Grupos', path: '/jefe/grupos' },
-    { name: 'Reportes', path: '/reportes' },
+    { name: "Dietas", path: "/jefe/dietas" },
+    { name: "Grupos", path: "/jefe/grupos" },
+    { name: "Reportes", path: "/reportes" },
+
+    { name: "Valoraciones", path: "/nutricionista/valoraciones" },
+    { name: "Solicitudes", path: "/nutricionista/solicitudes" },
   ],
   [ROLES.ADMIN]: [
-    { name: 'Dashboard', path: '/admin' },
-    { name: 'Usuarios', path: '/admin/usuarios' },
-    { name: 'Duplicados de alimentos', path: '/admin/alimentos' },
-    { name: 'Reportes', path: '/reportes' },
-    { name: 'Solicitudes', path: '/admin/solicitudes' },
+    { name: "Dashboard", path: "/admin" },
+    { name: "Usuarios", path: "/admin/usuarios" },
+    { name: "Duplicados de alimentos", path: "/admin/alimentos" },
+    { name: "Reportes", path: "/reportes" },
+    { name: "Solicitudes", path: "/admin/solicitudes" },
   ],
 });

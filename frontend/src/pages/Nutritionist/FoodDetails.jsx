@@ -6,9 +6,14 @@ import { obtenerAlimentoPorId } from "../../services/foodService";
 
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
+import ApiError from "../../components/ApiError";
+
 import { useAuth } from "../../hooks/useAuth";
+import { useApiError } from "../../hooks/useApiError";
+
 import { NutritionalInfoSections } from "../../components/nutritionist/NutritionalInfo";
 import { formatearFecha } from "../../utils/dateUtils";
+
 const TIPOS_PREPARACION = [
   { value: "entrante", label: "Entrante" },
   { value: "plato_fuerte", label: "Plato fuerte" },
@@ -48,34 +53,58 @@ const SectionHeading = ({ title, description }) => (
 export const FoodDetails = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+
   const { user } = useAuth();
 
   const [food, setFood] = useState(null);
   const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState("");
-  const location = useLocation();
+  const [intentoCarga, setIntentoCarga] = useState(0);
+
+  const {
+    error,
+    manejarError,
+    limpiarErrores,
+  } = useApiError();
 
   // Carga el alimento desde el backend.
   useEffect(() => {
+    let componenteActivo = true;
+
     const cargarAlimento = async () => {
       try {
         setCargando(true);
-        setError("");
+        limpiarErrores();
 
         const data = await obtenerAlimentoPorId(Number(id));
 
+        if (!componenteActivo) return;
+
         setFood(data);
-      } catch (error) {
-        console.error("Error al cargar el alimento:", error);
-        setError("No se pudo cargar el alimento.");
+      } catch (err) {
+        if (!componenteActivo) return;
+
+        manejarError(err);
         setFood(null);
       } finally {
-        setCargando(false);
+        if (componenteActivo) {
+          setCargando(false);
+        }
       }
     };
 
     cargarAlimento();
-  }, [id, location.key]);
+
+    return () => {
+      componenteActivo = false;
+    };
+  }, [
+    id,
+    location.key,
+    intentoCarga,
+    manejarError,
+    limpiarErrores,
+  ]);
 
   // Estado de carga.
   if (cargando) {
@@ -103,14 +132,31 @@ export const FoodDetails = () => {
             Alimento no disponible
           </h1>
 
-          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-content-muted">
-            {error || "No se encontró el alimento solicitado."}
-          </p>
+          <div className="mx-auto mt-2 max-w-md">
+            <ApiError
+              mensaje={
+                error?.mensaje ||
+                "No se encontró el alimento solicitado."
+              }
+            />
+          </div>
 
-          <div className="mt-6">
-            <Button variant="outline" onClick={() => navigate(-1)}>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Button
+              variant="outline"
+              onClick={() => navigate(-1)}
+            >
               Volver
             </Button>
+
+            {error && (
+              <Button
+                variant="health"
+                onClick={() => setIntentoCarga((actual) => actual + 1)}
+              >
+                Reintentar
+              </Button>
+            )}
           </div>
         </Card>
       </section>
@@ -120,7 +166,6 @@ export const FoodDetails = () => {
   // Datos relacionados recibidos directamente del backend.
   const grupo = food.grupo;
   const ingredientes = food.ingredientes ?? [];
-  console.log(ingredientes)
   const creador = food.creador;
 
   const nombreNutricionista = creador?.nombre ?? "Usuario no disponible";
@@ -139,8 +184,8 @@ export const FoodDetails = () => {
   };
 
   const handleEditarFicha = () => {
-  navigate(`/nutricionista/alimentos/${food.id_alimento}/ficha`);
-};
+    navigate(`/nutricionista/alimentos/${food.id_alimento}/ficha`);
+  };
 
   // Estado del alimento.
   const estilosEstado = {
@@ -162,40 +207,37 @@ export const FoodDetails = () => {
   const tipoAlimento =
     food.tipo_alimento === "compuesto" ? "Compuesto" : "Simple";
 
-
-
   return (
     <section className="mx-auto max-w-7xl space-y-6 pb-8">
 
       {/* Navegación y acciones */}
-     <div className="flex flex-wrap items-center justify-between gap-4">
-  <Button
-    variant="ghost"
-    onClick={() => navigate(-1)}
-    className="gap-2 px-2"
-  >
-    <span aria-hidden="true">←</span>
-    Volver a alimentos
-  </Button>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <Button
+          variant="ghost"
+          onClick={() => navigate(-1)}
+          className="gap-2 px-2"
+        >
+          <span aria-hidden="true">←</span>
+          Volver a alimentos
+        </Button>
 
-  {puedeEditar && (
-    <div className="flex flex-wrap gap-3">
-      <Button
-        variant="outline"
-        onClick={handleEditarFicha}
-      >
-        {food.ficha?.informacion_nutricional
-          ? "Editar ficha nutricional"
-          : "Agregar ficha nutricional"}
-      </Button>
+        {puedeEditar && (
+          <div className="flex flex-wrap gap-3">
+            <Button
+              variant="outline"
+              onClick={handleEditarFicha}
+            >
+              {food.ficha?.informacion_nutricional
+                ? "Editar ficha nutricional"
+                : "Agregar ficha nutricional"}
+            </Button>
 
-      <Button variant="health" onClick={handleEditar}>
-        Editar alimento
-      </Button>
-    </div>
-  )}
-</div>
-     
+            <Button variant="health" onClick={handleEditar}>
+              Editar alimento
+            </Button>
+          </div>
+        )}
+      </div>
 
       {/* Encabezado principal */}
       <header className="rounded-2xl border border-gray-200 bg-surface p-6 shadow-soft sm:p-8">
@@ -253,9 +295,11 @@ export const FoodDetails = () => {
 
           <InfoItem
             label="Preparación"
-            value={TIPOS_PREPARACION.find(
-              (tipo) => tipo.value === food.tipo_preparacion
-            )?.label ?? food.tipo_preparacion}
+            value={
+              TIPOS_PREPARACION.find(
+                (tipo) => tipo.value === food.tipo_preparacion
+              )?.label ?? food.tipo_preparacion
+            }
           />
 
           <InfoItem
@@ -295,12 +339,14 @@ export const FoodDetails = () => {
                 <div
                   key={
                     ingrediente.id_alimento_ingrediente ??
-                    ingrediente.id_alimento
+                    ingrediente.id_alimento ??
+                    index
                   }
-                  className={`flex items-center justify-between gap-4 p-4 ${index !== ingredientes.length - 1
-                    ? "border-b border-gray-100"
-                    : ""
-                    }`}
+                  className={`flex items-center justify-between gap-4 p-4 ${
+                    index !== ingredientes.length - 1
+                      ? "border-b border-gray-100"
+                      : ""
+                  }`}
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-health-50 text-health-700">
@@ -372,7 +418,7 @@ export const FoodDetails = () => {
       </Card>
 
       {/* Ficha nutricional */}
-     <NutritionalInfoSections ficha={food.ficha} />
+      <NutritionalInfoSections ficha={food.ficha} />
 
       {/* Registro del alimento */}
       <Card className="shadow-soft">

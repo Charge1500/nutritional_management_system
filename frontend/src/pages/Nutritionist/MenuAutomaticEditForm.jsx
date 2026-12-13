@@ -3,10 +3,12 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../../hooks/useAuth";
+import { useApiError } from "../../hooks/useApiError";
 
 import { Input } from "../../components/Input";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import ApiError from "../../components/ApiError";
 
 import { MenuProportions } from "../../components/menus/MenusProportions";
 import { MenuGroupSelector } from "../../components/menus/MenuGroupSelector";
@@ -78,6 +80,8 @@ export const MenuAutomaticEditForm = ({ menu, dieta }) => {
   // ============================================================
 
   const [grupos, setGrupos] = useState([]);
+  const [cargandoGrupos, setCargandoGrupos] = useState(true);
+  const [intentoCarga, setIntentoCarga] = useState(0);
 
   // ============================================================
   // CAMPOS DEL FORMULARIO
@@ -105,12 +109,28 @@ export const MenuAutomaticEditForm = ({ menu, dieta }) => {
   // ESTADOS DE INTERFAZ
   // ============================================================
 
-  const [cargandoGrupos, setCargandoGrupos] = useState(true);
   const [guardando, setGuardando] = useState(false);
-  const [error, setError] = useState("");
   const [errores, setErrores] = useState({});
 
   const esJefe = user?.rol === "jefe";
+
+  // ============================================================
+  // MANEJO INDEPENDIENTE DE ERRORES
+  // ============================================================
+
+  const {
+    error: errorCarga,
+    manejarError: manejarErrorCarga,
+    limpiarErrores: limpiarErrorCarga,
+  } = useApiError();
+
+  const {
+    error: errorGuardar,
+    erroresCampos,
+    manejarError: manejarErrorGuardar,
+    limpiarErrores: limpiarErrorGuardar,
+    limpiarErrorCampo,
+  } = useApiError();
 
   // ============================================================
   // CARGAR GRUPOS DE LA DIETA
@@ -122,7 +142,7 @@ export const MenuAutomaticEditForm = ({ menu, dieta }) => {
     const cargarGrupos = async () => {
       try {
         setCargandoGrupos(true);
-        setError("");
+        limpiarErrorCarga();
 
         const datosGrupos = await obtenerGruposDeDietaParaMenu(
           Number(menu.id_dieta)
@@ -134,11 +154,7 @@ export const MenuAutomaticEditForm = ({ menu, dieta }) => {
       } catch (err) {
         if (!componenteActivo) return;
 
-        setError(
-          err.response?.data?.mensaje ||
-          err.response?.data?.detail ||
-          "No se pudieron cargar los grupos de la dieta."
-        );
+        manejarErrorCarga(err);
       } finally {
         if (componenteActivo) {
           setCargandoGrupos(false);
@@ -151,17 +167,47 @@ export const MenuAutomaticEditForm = ({ menu, dieta }) => {
     return () => {
       componenteActivo = false;
     };
-  }, [menu.id_dieta]);
+  }, [
+    menu.id_dieta,
+    intentoCarga,
+    manejarErrorCarga,
+    limpiarErrorCarga,
+  ]);
 
   // ============================================================
   // MANEJADORES
   // ============================================================
+
+  const handleNombreChange = (valor) => {
+    setNombreMenu(valor);
+    setErrores((actuales) => ({
+      ...actuales,
+      nombreMenu: "",
+    }));
+    limpiarErrorCampo("nombre_menu");
+  };
+
+  const handleCantidadChange = (valor) => {
+    setCantidadTotalAlimentos(valor);
+    setErrores((actuales) => ({
+      ...actuales,
+      cantidadTotalAlimentos: "",
+    }));
+    limpiarErrorCampo("cantidad_total_alimentos");
+  };
 
   const handleProporcionChange = (tipo, valor) => {
     setProporciones((actuales) => ({
       ...actuales,
       [tipo]: valor,
     }));
+
+    setErrores((actuales) => ({
+      ...actuales,
+      proporciones: "",
+    }));
+
+    limpiarErrorCampo("proporciones");
   };
 
   const handleGrupoChange = (idGrupo) => {
@@ -172,6 +218,13 @@ export const MenuAutomaticEditForm = ({ menu, dieta }) => {
         ? actuales.filter((id) => id !== idNormalizado)
         : [...actuales, idNormalizado]
     );
+
+    setErrores((actuales) => ({
+      ...actuales,
+      grupos: "",
+    }));
+
+    limpiarErrorCampo("grupos_requeridos");
   };
 
   // ============================================================
@@ -243,7 +296,9 @@ export const MenuAutomaticEditForm = ({ menu, dieta }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    setError("");
+    if (guardando) return;
+
+    limpiarErrorGuardar();
 
     if (!validarFormulario()) return;
 
@@ -269,29 +324,42 @@ export const MenuAutomaticEditForm = ({ menu, dieta }) => {
         { state: { actualizar: true } }
       );
     } catch (err) {
-      setError(
-        err.response?.data?.mensaje ||
-        err.response?.data?.detail ||
-        "No se pudieron guardar los cambios del menú."
-      );
+      manejarErrorGuardar(err);
     } finally {
       setGuardando(false);
     }
   };
 
   // ============================================================
+  // ERRORES DE CAMPOS
+  // ============================================================
+
+  const errorNombre =
+    errores.nombreMenu || erroresCampos.nombre_menu;
+
+  const errorCantidad =
+    errores.cantidadTotalAlimentos ||
+    erroresCampos.cantidad_total_alimentos;
+
+  const errorProporciones =
+    errores.proporciones || erroresCampos.proporciones;
+
+  const errorGrupos =
+    errores.grupos || erroresCampos.grupos_requeridos;
+
+  // ============================================================
   // INTERFAZ
   // ============================================================
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="mx-auto max-w-4xl space-y-6">
 
       {/* Encabezado */}
       <div>
         <button
           type="button"
           onClick={() => navigate(-1)}
-          className="text-sm text-health-700 hover:underline mb-3"
+          className="mb-3 text-sm text-health-700 hover:underline"
         >
           ← Volver
         </button>
@@ -300,22 +368,51 @@ export const MenuAutomaticEditForm = ({ menu, dieta }) => {
           Editar menú automático
         </h1>
 
-        <p className="text-sm text-surface-muted mt-1">
+        <p className="mt-1 text-sm text-surface-muted">
           Modifica los parámetros utilizados para generar el menú.
         </p>
 
-        <p className="text-sm text-surface-muted mt-2">
+        <p className="mt-2 text-sm text-surface-muted">
           Dieta:{" "}
           <strong>
-            {menu?.nombre_dieta || dieta?.nombre_dieta || menu?.id_dieta}
+            {menu?.nombre_dieta ||
+              dieta?.nombre_dieta ||
+              menu?.id_dieta}
           </strong>
         </p>
       </div>
 
-      {/* Error general */}
-      {error && (
-        <div className="p-4 rounded-lg bg-status-error/10 text-status-error">
-          {error}
+      {/* Error al cargar los grupos */}
+      {errorCarga && (
+        <div className="space-y-3">
+          <ApiError mensaje={errorCarga.mensaje} />
+
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-xs text-content-muted">
+              Código: {errorCarga.codigo}
+            </p>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                setIntentoCarga((actual) => actual + 1)
+              }
+            >
+              Reintentar carga
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Error al guardar */}
+      {errorGuardar && (
+        <div className="space-y-2">
+          <ApiError mensaje={errorGuardar.mensaje} />
+
+          <p className="text-xs text-content-muted">
+            Código: {errorGuardar.codigo}
+          </p>
         </div>
       )}
 
@@ -332,9 +429,11 @@ export const MenuAutomaticEditForm = ({ menu, dieta }) => {
               label="Nombre del menú"
               name="nombreMenu"
               value={nombreMenu}
-              onChange={(e) => setNombreMenu(e.target.value)}
+              onChange={(e) =>
+                handleNombreChange(e.target.value)
+              }
               placeholder="Nombre del menú"
-              error={errores.nombreMenu}
+              error={errorNombre}
             />
 
             <Input
@@ -345,9 +444,9 @@ export const MenuAutomaticEditForm = ({ menu, dieta }) => {
               step="1"
               value={cantidadTotalAlimentos}
               onChange={(e) =>
-                setCantidadTotalAlimentos(e.target.value)
+                handleCantidadChange(e.target.value)
               }
-              error={errores.cantidadTotalAlimentos}
+              error={errorCantidad}
             />
           </div>
         </Card>
@@ -356,7 +455,7 @@ export const MenuAutomaticEditForm = ({ menu, dieta }) => {
         <MenuProportions
           proporciones={proporciones}
           onChange={handleProporcionChange}
-          error={errores.proporciones}
+          error={errorProporciones}
         />
 
         {/* Grupos nutricionales */}
@@ -374,9 +473,9 @@ export const MenuAutomaticEditForm = ({ menu, dieta }) => {
               cargando={cargandoGrupos}
             />
 
-            {errores.grupos && (
-              <p className="text-sm text-status-error">
-                {errores.grupos}
+            {errorGrupos && (
+              <p className="text-sm text-status-error" role="alert">
+                {errorGrupos}
               </p>
             )}
           </div>
@@ -393,10 +492,10 @@ export const MenuAutomaticEditForm = ({ menu, dieta }) => {
         </Card>
 
         {/* Acciones */}
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <Button
             type="button"
-            variant="secondary"
+            variant="outline"
             onClick={() => navigate(-1)}
             disabled={guardando}
           >
@@ -405,9 +504,11 @@ export const MenuAutomaticEditForm = ({ menu, dieta }) => {
 
           <Button
             type="submit"
-            disabled={guardando || cargandoGrupos}
+            disabled={guardando || cargandoGrupos || Boolean(errorCarga)}
           >
-            {guardando ? "Guardando cambios..." : "Guardar cambios"}
+            {guardando
+              ? "Guardando cambios..."
+              : "Guardar cambios"}
           </Button>
         </div>
 
