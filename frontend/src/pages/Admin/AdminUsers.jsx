@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 
 import { obtenerUsuarios } from "../../services/userService";
 
+import { useNavigate } from "react-router-dom";
+
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
@@ -89,6 +91,7 @@ const EstadoCuenta = ({ usuario }) => {
 };
 
 export const AdminUsers = () => {
+   const navigate = useNavigate();
   const [usuarios, setUsuarios] = useState([]);
 
   const [busqueda, setBusqueda] = useState("");
@@ -252,17 +255,26 @@ export const AdminUsers = () => {
 
   return (
     <section className="space-y-6">
-      {/* Encabezado */}
-      <header>
-        <h1 className="text-2xl font-bold text-health-700">
-          Usuarios
-        </h1>
+ {/* Encabezado */}
+<header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+  <div>
+    <h1 className="text-2xl font-bold text-health-700">
+      Usuarios
+    </h1>
 
-        <p className="mt-1 text-sm text-content-muted">
-          Consulta las cuentas registradas en el
-          sistema nutricional.
-        </p>
-      </header>
+    <p className="mt-1 text-sm text-content-muted">
+      Consulta las cuentas registradas en el
+      sistema nutricional.
+    </p>
+  </div>
+
+  <Button
+    variant="health"
+    onClick={() => navigate("/admin/usuarios/nuevo")}
+  >
+    + Registrar usuario
+  </Button>
+</header>
 
       {/* Filtros */}
       <Card className="space-y-4">
