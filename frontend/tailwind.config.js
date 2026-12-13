@@ -26,6 +26,8 @@ export default {
           pending: '#f59e0b',
           approved: '#10b981',
           rejected: '#ef4444',
+           success: '#10b981',
+           error: '#ef4444',
         },
         surface: '#ffffff',
         background: '#f8fafc',
