@@ -582,13 +582,22 @@ def test_delete_draft_menu(client, jefe):
     assert client.get(f"/api/v1/menus/{creado.json()['id_menu']}", headers=jefe).status_code == 404
 
 
-@pytest.mark.parametrize("estado", ["pendiente", "aprobado", "rechazado"])
-def test_only_draft_menus_can_be_deleted(client, jefe, estado):
+@pytest.mark.parametrize("estado", ["pendiente", "aprobado"])
+def test_only_draft_or_rejected_menus_can_be_deleted(client, jefe, estado):
     id_menu = menu_manual_en_estado(client, jefe, f"no se borra {estado}", estado=estado)
     respuesta = client.delete(f"/api/v1/menus/{id_menu}", headers=jefe)
     assert respuesta.status_code == 409
     assert respuesta.json()["codigo"] == "MENU_NO_BORRADOR"
     assert client.get(f"/api/v1/menus/{id_menu}", headers=jefe).status_code == 200
+
+
+def test_delete_rejected_menu(client, jefe):
+    id_menu = menu_manual_en_estado(client, jefe, "eliminar rechazado", estado="rechazado")
+
+    eliminado = client.delete(f"/api/v1/menus/{id_menu}", headers=jefe)
+
+    assert eliminado.status_code == 204
+    assert client.get(f"/api/v1/menus/{id_menu}", headers=jefe).status_code == 404
 
 
 def test_delete_unknown_menu(client, jefe):
