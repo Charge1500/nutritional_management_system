@@ -80,7 +80,7 @@ def update_menu(
     db: Connection = Depends(get_db),
     user: dict = Depends(require_role("nutricionista")),
 ):
-    """Edita un menú que esté en borrador."""
+    """Edita un menú en borrador o rechazado."""
     return menu_service.update_menu(
         db,
         menu_id,
@@ -99,7 +99,7 @@ def delete_menu(
     db: Connection = Depends(get_db),
     user: dict = Depends(require_role("nutricionista")),
 ):
-    """Elimina un menú que esté en borrador."""
+    """Elimina un menú en borrador o rechazado."""
     menu_service.delete_menu(db, menu_id, user)
     return None
 

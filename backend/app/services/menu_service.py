@@ -510,14 +510,18 @@ def update_menu(
 
 
 def delete_menu(db: Connection, id_menu: int, user: dict) -> None:
-    """Elimina un menú en borrador y su composición."""
+    """Elimina un menú en borrador o rechazado y su composición."""
     menu = _get_menu_row_for_update(db, id_menu)
     if menu is None:
         raise AppError(404, "NO_ENCONTRADO", "El menú no existe.")
     if user["rol"] != "jefe" and menu["id_creador"] != user["id_usuario"]:
         raise sin_permiso()
-    if menu["estado"] != "borrador":
-        raise AppError(409, "MENU_NO_BORRADOR", "Solo se pueden eliminar menús en borrador.")
+    if menu["estado"] not in ("borrador", "rechazado"):
+        raise AppError(
+            409,
+            "MENU_NO_BORRADOR",
+            "Solo se pueden eliminar menús en borrador o rechazados.",
+        )
 
     try:
         db.execute(text("DELETE FROM menu WHERE id_menu = :id_menu"), {"id_menu": id_menu})
