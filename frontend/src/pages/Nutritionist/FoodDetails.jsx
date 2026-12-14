@@ -210,14 +210,7 @@ const {
 
     await eliminarAlimento(food.id_alimento);
 
-    const rutaBase =
-      user.rol === "jefe" ? "/jefe" : "/nutricionista";
-
-    navigate(`${rutaBase}/alimentos`, {
-      replace: true,
-      state: { actualizar: true },
-    });
-
+  
   } catch (err) {
     manejarErrorEliminar(err);
   } finally {
@@ -253,11 +246,11 @@ const {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Button
           variant="ghost"
-          onClick={() => navigate('/nutricionista/alimentos')}
+          onClick={() => navigate(-1)}
           className="gap-2 px-2"
         >
           <span aria-hidden="true">←</span>
-          Volver a alimentos
+          Regresar
         </Button>
 
       {puedeEditar && (

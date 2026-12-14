@@ -230,7 +230,7 @@ export const MenusAutomaticForm = () => {
         </p>
       </div>
 
-      <ApiError mensaje={error?.mensaje} />
+
 
       {dietas.length === 0 ? (
         <Card>
@@ -298,7 +298,7 @@ export const MenusAutomaticForm = () => {
             idDieta={idDieta}
             cargando={cargandoGrupos}
           />
-
+          <ApiError mensaje={error?.mensaje} />
           <div className="flex justify-end gap-3">
             <Button
               type="button"
@@ -316,6 +316,7 @@ export const MenusAutomaticForm = () => {
               {guardando ? "Generando menú..." : "Generar menú"}
             </Button>
           </div>
+
         </form>
       )}
     </div>
