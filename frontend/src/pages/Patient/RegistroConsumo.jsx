@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
 import {
   useNavigate,
   useSearchParams,
@@ -6,6 +7,7 @@ import {
 
 import { useAuth } from "../../hooks/useAuth";
 import { useApiError } from "../../hooks/useApiError";
+import { useSortableData } from "../../hooks/useSortableData";
 
 import {
   obtenerMenusAsignados,
@@ -15,10 +17,12 @@ import {
 
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
+import { ReportTable } from "../../components/ReportTable";
 import ApiError from "../../components/ApiError";
 import FieldError from "../../components/FieldError";
 
 import { formatearFecha } from "../../utils/dateUtils";
+import { exportTableToPdf } from "../../utils/exportToPdf";
 
 // Etiquetas de los tipos de preparación.
 const TIPOS_PREPARACION = {
@@ -28,8 +32,21 @@ const TIPOS_PREPARACION = {
   bebida: "Bebida",
 };
 
+// Etiquetas de los resultados de consumo.
+const ETIQUETAS_RESULTADO = {
+  aceptado: "Aceptado",
+  rechazado: "Rechazado",
+  pendiente: "Pendiente",
+};
+
 // Resultados permitidos por el backend.
-const RESULTADOS_VALIDOS = ["aceptado", "rechazado"];
+const RESULTADOS_VALIDOS = [
+  "aceptado",
+  "rechazado",
+];
+
+// Arreglo vacío estable para los datos aún no cargados.
+const DATOS_VACIOS = [];
 
 // Formatea la fecha de una asignación.
 const formatearFechaAsignacion = (fecha) =>
@@ -43,8 +60,10 @@ const formatearFechaAsignacion = (fecha) =>
 const ordenarConsumos = (consumos = []) =>
   [...consumos].sort(
     (a, b) =>
-      new Date(b.fecha_hora) - new Date(a.fecha_hora) ||
-      Number(b.id_consumo) - Number(a.id_consumo)
+      new Date(b.fecha_hora) -
+        new Date(a.fecha_hora) ||
+      Number(b.id_consumo) -
+        Number(a.id_consumo)
   );
 
 // Obtiene el último consumo registrado de cada alimento.
@@ -69,10 +88,12 @@ const EstadoConsumo = ({ resultado }) => {
       texto: "Aceptado",
       clase: "bg-green-100 text-green-700",
     },
+
     rechazado: {
       texto: "Rechazado",
       clase: "bg-red-100 text-red-700",
     },
+
     pendiente: {
       texto: "Pendiente",
       clase: "bg-yellow-100 text-yellow-700",
@@ -91,6 +112,44 @@ const EstadoConsumo = ({ resultado }) => {
   );
 };
 
+// Columnas compartidas por la tabla del historial
+// y su exportación a PDF.
+const COLUMNAS_HISTORIAL = [
+  {
+    key: "nombre_alimento",
+    label: "Alimento",
+
+    getText: (consumo) =>
+      consumo.nombre_alimento,
+  },
+
+  {
+    key: "fecha_hora",
+    label: "Fecha y hora",
+
+    getText: (consumo) =>
+      formatearFecha(consumo.fecha_hora),
+
+    sortValue: (consumo) =>
+      new Date(consumo.fecha_hora).getTime(),
+  },
+
+  {
+    key: "resultado",
+    label: "Resultado",
+
+    getText: (consumo) =>
+      ETIQUETAS_RESULTADO[consumo.resultado] ??
+      consumo.resultado,
+
+    render: (consumo) => (
+      <EstadoConsumo
+        resultado={consumo.resultado}
+      />
+    ),
+  },
+];
+
 // Formulario de registro de una asignación concreta.
 const FormularioConsumo = ({
   idAsignacion,
@@ -98,18 +157,38 @@ const FormularioConsumo = ({
 }) => {
   const navigate = useNavigate();
 
-  const [asignacion, setAsignacion] = useState(null);
-  const [cargando, setCargando] = useState(true);
-  const [guardando, setGuardando] = useState(false);
-  const [intentoCarga, setIntentoCarga] = useState(0);
+  const [asignacion, setAsignacion] =
+    useState(null);
+
+  const [cargando, setCargando] =
+    useState(true);
+
+  const [guardando, setGuardando] =
+    useState(false);
+
+  const [intentoCarga, setIntentoCarga] =
+    useState(0);
 
   // Solo contiene los nuevos consumos seleccionados.
-  const [resultados, setResultados] = useState({});
+  const [resultados, setResultados] =
+    useState({});
 
-  const [mensaje, setMensaje] = useState("");
-  const [aviso, setAviso] = useState("");
-  const [mostrarHistorial, setMostrarHistorial] =
-    useState(false);
+  const [mensaje, setMensaje] =
+    useState("");
+
+  const [aviso, setAviso] =
+    useState("");
+
+  const [
+    mostrarHistorial,
+    setMostrarHistorial,
+  ] = useState(false);
+
+  // Estado independiente de errores de exportación.
+  const [
+    errorExportacion,
+    setErrorExportacion,
+  ] = useState("");
 
   // Evita peticiones de guardado simultáneas.
   const guardadoEnCurso = useRef(false);
@@ -146,6 +225,7 @@ const FormularioConsumo = ({
     const cargarAsignacion = async () => {
       try {
         setCargando(true);
+
         limpiarErroresCarga();
         limpiarErroresGuardado();
 
@@ -153,10 +233,12 @@ const FormularioConsumo = ({
         setResultados({});
         setMensaje("");
         setAviso("");
+        setErrorExportacion("");
 
-        const datos = await obtenerAsignacionPorId(
-          idAsignacion
-        );
+        const datos =
+          await obtenerAsignacionPorId(
+            idAsignacion
+          );
 
         // Comprobación adicional de pertenencia.
         if (
@@ -196,19 +278,64 @@ const FormularioConsumo = ({
     limpiarErroresGuardado,
   ]);
 
-  const alimentos = asignacion?.alimentos ?? [];
-  const consumos = asignacion?.consumos ?? [];
+  const alimentos =
+    asignacion?.alimentos ?? DATOS_VACIOS;
 
-  const ultimosConsumos =
-    obtenerUltimosConsumos(consumos);
+  const consumos =
+    asignacion?.consumos ?? DATOS_VACIOS;
 
-  const historial = ordenarConsumos(consumos);
+  // Último consumo registrado de cada alimento.
+  const ultimosConsumos = useMemo(
+    () => obtenerUltimosConsumos(consumos),
+    [consumos]
+  );
+
+  // Historial completo en orden cronológico descendente.
+  const historial = useMemo(
+    () => ordenarConsumos(consumos),
+    [consumos]
+  );
+
+  // Enriquece las filas con el nombre del alimento.
+  // Se utiliza un identificador único por consumo.
+  const filasHistorial = useMemo(() => {
+    const nombresAlimentos = new Map(
+      alimentos.map((alimento) => [
+        Number(alimento.id_alimento),
+        alimento.nombre_alimento,
+      ])
+    );
+
+    return historial.map((consumo) => ({
+      ...consumo,
+
+      id: consumo.id_consumo,
+
+      nombre_alimento:
+        nombresAlimentos.get(
+          Number(consumo.id_alimento)
+        ) ??
+        `Alimento #${consumo.id_alimento}`,
+    }));
+  }, [historial, alimentos]);
+
+  // Ordenamiento dinámico mediante el hook compartido.
+  // Cumple el requisito RI-08.
+  const {
+    sortedRows,
+    sortConfig,
+    requestSort,
+  } = useSortableData(
+    filasHistorial,
+    COLUMNAS_HISTORIAL
+  );
 
   // Calcula los alimentos con consumo previo.
   const totalRegistrados = alimentos.filter(
     (alimento) =>
       RESULTADOS_VALIDOS.includes(
-        ultimosConsumos[alimento.id_alimento]?.resultado
+        ultimosConsumos[alimento.id_alimento]
+          ?.resultado
       )
   ).length;
 
@@ -232,6 +359,63 @@ const FormularioConsumo = ({
   ).filter((resultado) =>
     RESULTADOS_VALIDOS.includes(resultado)
   ).length;
+
+  // Determina si el historial se puede exportar.
+  const puedeExportar =
+    !!asignacion &&
+    !cargando &&
+    !guardando &&
+    !errorCarga &&
+    sortedRows.length > 0;
+
+  // Exporta los consumos confirmados por el servidor.
+  // Respeta el orden actual de la tabla.
+  // Cumple el requisito RI-07.
+  const exportarHistorial = () => {
+    if (
+      !puedeExportar ||
+      guardadoEnCurso.current
+    ) {
+      return;
+    }
+
+    setErrorExportacion("");
+
+    try {
+      const dieta =
+        asignacion.dieta?.nombre_dieta ??
+        "No disponible";
+
+      exportTableToPdf({
+        title: "Historial de consumos",
+
+        subtitle:
+          `${asignacion.menu.nombre_menu} - ` +
+          `Dieta: ${dieta} - ` +
+          `Asignación #${idAsignacion} - ` +
+          `Registros: ${sortedRows.length} - ` +
+          `Generado el ${new Date().toLocaleDateString(
+            "es-ES"
+          )}`,
+
+        columns: COLUMNAS_HISTORIAL,
+
+        rows: sortedRows,
+
+        fileName:
+          `historial-consumos-${idAsignacion}`,
+      });
+    } catch (err) {
+      console.error(
+        "Error al exportar el historial de consumos:",
+        err
+      );
+
+      setErrorExportacion(
+        "No se pudo exportar el historial de consumos. Inténtalo nuevamente."
+      );
+    }
+  };
 
   // Selecciona un nuevo resultado de consumo.
   const cambiarResultado = (
@@ -267,14 +451,19 @@ const FormularioConsumo = ({
   const actualizarAsignacion = () => {
     if (guardadoEnCurso.current) return;
 
-    setIntentoCarga((anterior) => anterior + 1);
+    setIntentoCarga(
+      (anterior) => anterior + 1
+    );
   };
 
   // Registra únicamente los consumos seleccionados.
   const handleSubmit = async (event) => {
     event.preventDefault();
 
-    if (guardadoEnCurso.current || !asignacion) {
+    if (
+      guardadoEnCurso.current ||
+      !asignacion
+    ) {
       return;
     }
 
@@ -282,14 +471,16 @@ const FormularioConsumo = ({
     setAviso("");
     limpiarErroresGuardado();
 
-    const alimentosSeleccionados = alimentos.filter(
-      (alimento) =>
+    const alimentosSeleccionados =
+      alimentos.filter((alimento) =>
         RESULTADOS_VALIDOS.includes(
           resultados[alimento.id_alimento]
         )
-    );
+      );
 
-    if (alimentosSeleccionados.length === 0) {
+    if (
+      alimentosSeleccionados.length === 0
+    ) {
       setAviso(
         "Selecciona al menos un alimento para registrar un consumo."
       );
@@ -304,16 +495,20 @@ const FormularioConsumo = ({
 
     try {
       // Las peticiones se realizan secuencialmente.
-      for (const alimento of alimentosSeleccionados) {
+      for (
+        const alimento of alimentosSeleccionados
+      ) {
         if (!montado.current) break;
 
-        const idAlimento = alimento.id_alimento;
+        const idAlimento =
+          alimento.id_alimento;
 
-        const nuevoConsumo = await registrarConsumo(
-          idAsignacion,
-          idAlimento,
-          resultados[idAlimento]
-        );
+        const nuevoConsumo =
+          await registrarConsumo(
+            idAsignacion,
+            idAlimento,
+            resultados[idAlimento]
+          );
 
         cantidadGuardada += 1;
 
@@ -322,6 +517,7 @@ const FormularioConsumo = ({
         // Incorpora el registro devuelto por el servidor.
         setAsignacion((actual) => ({
           ...actual,
+
           consumos: [
             ...(actual.consumos ?? []),
             nuevoConsumo,
@@ -438,7 +634,10 @@ const FormularioConsumo = ({
 
   const progreso =
     alimentos.length > 0
-      ? (totalRegistrados / alimentos.length) * 100
+      ? (
+          totalRegistrados /
+          alimentos.length
+        ) * 100
       : 0;
 
   return (
@@ -453,7 +652,8 @@ const FormularioConsumo = ({
             </h2>
 
             <p className="mt-1 text-sm text-content-muted">
-              Dieta: {asignacion.dieta?.nombre_dieta}
+              Dieta:{" "}
+              {asignacion.dieta?.nombre_dieta}
             </p>
 
             <p className="mt-1 text-sm text-content-muted">
@@ -480,10 +680,13 @@ const FormularioConsumo = ({
         {/* Progreso actual */}
         <div className="space-y-2">
           <div className="flex justify-between text-sm text-content-muted">
-            <span>Progreso del registro</span>
+            <span>
+              Progreso del registro
+            </span>
 
             <span>
-              {totalRegistrados}/{alimentos.length}
+              {totalRegistrados}/
+              {alimentos.length}
             </span>
           </div>
 
@@ -492,12 +695,16 @@ const FormularioConsumo = ({
             aria-label="Progreso del registro de consumo"
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={Math.round(progreso)}
+            aria-valuenow={
+              Math.round(progreso)
+            }
             className="h-2 overflow-hidden rounded-full bg-gray-100"
           >
             <div
               className="h-full rounded-full bg-health-500 transition-all"
-              style={{ width: `${progreso}%` }}
+              style={{
+                width: `${progreso}%`,
+              }}
             />
           </div>
 
@@ -525,8 +732,8 @@ const FormularioConsumo = ({
           </h2>
 
           <p className="mt-1 text-sm text-content-muted">
-            Selecciona los alimentos cuyo consumo deseas
-            registrar.
+            Selecciona los alimentos cuyo consumo
+            deseas registrar.
           </p>
 
           <p className="mt-2 text-xs text-content-muted">
@@ -545,7 +752,8 @@ const FormularioConsumo = ({
             className="space-y-5"
           >
             {alimentos.map((alimento) => {
-              const idAlimento = alimento.id_alimento;
+              const idAlimento =
+                alimento.id_alimento;
 
               const ultimoConsumo =
                 ultimosConsumos[idAlimento];
@@ -558,6 +766,7 @@ const FormularioConsumo = ({
                   key={idAlimento}
                   className="space-y-4 rounded-xl border border-gray-200 p-4"
                 >
+
                   {/* Información del alimento */}
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
@@ -568,14 +777,19 @@ const FormularioConsumo = ({
                       <p className="mt-1 text-sm text-content-muted">
                         {TIPOS_PREPARACION[
                           alimento.tipo_preparacion
-                        ] ?? alimento.tipo_preparacion}
+                        ] ??
+                          alimento.tipo_preparacion}
+
                         {" — Nivel calórico: "}
+
                         {alimento.nivel_calorico}
                       </p>
                     </div>
 
                     <EstadoConsumo
-                      resultado={ultimoConsumo?.resultado}
+                      resultado={
+                        ultimoConsumo?.resultado
+                      }
                     />
                   </div>
 
@@ -594,8 +808,8 @@ const FormularioConsumo = ({
                     </div>
                   ) : (
                     <p className="text-xs text-content-muted">
-                      Todavía no se ha registrado el consumo
-                      de este alimento.
+                      Todavía no se ha registrado
+                      el consumo de este alimento.
                     </p>
                   )}
 
@@ -609,6 +823,8 @@ const FormularioConsumo = ({
                     </legend>
 
                     <div className="flex flex-wrap items-center gap-4">
+
+                      {/* Aceptado */}
                       <label className="flex cursor-pointer items-center gap-2">
                         <input
                           type="radio"
@@ -632,6 +848,7 @@ const FormularioConsumo = ({
                         </span>
                       </label>
 
+                      {/* Rechazado */}
                       <label className="flex cursor-pointer items-center gap-2">
                         <input
                           type="radio"
@@ -655,12 +872,15 @@ const FormularioConsumo = ({
                         </span>
                       </label>
 
+                      {/* Eliminar selección */}
                       {resultadoSeleccionado && (
                         <button
                           type="button"
                           disabled={guardando}
                           onClick={() =>
-                            quitarSeleccion(idAlimento)
+                            quitarSeleccion(
+                              idAlimento
+                            )
                           }
                           className="text-xs font-medium text-content-muted underline"
                         >
@@ -677,10 +897,14 @@ const FormularioConsumo = ({
             {errorGuardado && (
               <div className="space-y-2">
                 <ApiError
-                  mensaje={errorGuardado.mensaje}
+                  mensaje={
+                    errorGuardado.mensaje
+                  }
                 />
 
-                {Object.entries(erroresCampos).map(
+                {Object.entries(
+                  erroresCampos
+                ).map(
                   ([campo, mensajeCampo]) => (
                     <FieldError
                       key={campo}
@@ -715,10 +939,15 @@ const FormularioConsumo = ({
             <div className="space-y-3 border-t border-gray-100 pt-4">
               <p className="text-sm text-content-muted">
                 Nuevos consumos seleccionados:{" "}
-                <strong>{totalSeleccionados}</strong>
+
+                <strong>
+                  {totalSeleccionados}
+                </strong>
               </p>
 
               <div className="flex flex-wrap gap-3">
+
+                {/* Guardar consumos */}
                 <Button
                   type="submit"
                   variant="health"
@@ -732,6 +961,7 @@ const FormularioConsumo = ({
                     : "Guardar consumos"}
                 </Button>
 
+                {/* Limpiar selección */}
                 <Button
                   type="button"
                   variant="outline"
@@ -749,6 +979,7 @@ const FormularioConsumo = ({
                   Limpiar selección
                 </Button>
 
+                {/* Volver a mis menús */}
                 <Button
                   type="button"
                   variant="outline"
@@ -767,6 +998,8 @@ const FormularioConsumo = ({
 
       {/* Historial completo de la asignación */}
       <Card className="space-y-4">
+
+        {/* Cabecera del historial */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-semibold text-content">
@@ -794,64 +1027,60 @@ const FormularioConsumo = ({
           </button>
         </div>
 
+        {/* Error durante la exportación */}
+        {errorExportacion && (
+          <ApiError
+            mensaje={errorExportacion}
+          />
+        )}
+
+        {/* Contenido del historial */}
         {mostrarHistorial && (
           historial.length === 0 ? (
             <p className="py-4 text-sm text-content-muted">
               No existen consumos registrados.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-gray-200 bg-gray-50">
-                  <tr>
-                    <th className="px-4 py-3">
-                      Alimento
-                    </th>
+            <div className="space-y-4">
 
-                    <th className="px-4 py-3">
-                      Fecha y hora
-                    </th>
+              {/* Acciones del historial */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm text-content-muted">
+                    Pulsa sobre una columna
+                    para ordenar sus resultados.
+                  </p>
 
-                    <th className="px-4 py-3">
-                      Resultado
-                    </th>
-                  </tr>
-                </thead>
+                  <p className="mt-1 text-xs text-content-muted">
+                    El PDF contiene únicamente
+                    los consumos registrados.
+                  </p>
+                </div>
 
-                <tbody>
-                  {historial.map((consumo) => {
-                    const alimento = alimentos.find(
-                      (item) =>
-                        Number(item.id_alimento) ===
-                        Number(consumo.id_alimento)
-                    );
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!puedeExportar}
+                  onClick={exportarHistorial}
+                >
+                  Exportar historial a PDF
+                </Button>
+              </div>
 
-                    return (
-                      <tr
-                        key={consumo.id_consumo}
-                        className="border-b border-gray-100"
-                      >
-                        <td className="px-4 py-3 text-content">
-                          {alimento?.nombre_alimento ??
-                            `Alimento #${consumo.id_alimento}`}
-                        </td>
+              {/* Tabla compartida con ordenamiento */}
+              <ReportTable
+                columns={COLUMNAS_HISTORIAL}
+                rows={sortedRows}
+                sortConfig={sortConfig}
+                onSort={requestSort}
+                emptyMessage="No existen consumos registrados."
+              />
 
-                        <td className="whitespace-nowrap px-4 py-3 text-content-muted">
-                          {formatearFecha(
-                            consumo.fecha_hora
-                          )}
-                        </td>
-
-                        <td className="px-4 py-3">
-                          <EstadoConsumo
-                            resultado={consumo.resultado}
-                          />
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              <p className="text-xs text-content-muted">
+                Se muestran todos los registros
+                históricos de consumo asociados
+                a esta asignación.
+              </p>
             </div>
           )
         )}
@@ -861,14 +1090,20 @@ const FormularioConsumo = ({
 };
 
 // Selector de menús cuando no se indica una asignación.
-const SelectorAsignacion = ({ idPaciente }) => {
+const SelectorAsignacion = ({
+  idPaciente,
+}) => {
   const navigate = useNavigate();
 
   const [asignaciones, setAsignaciones] =
     useState([]);
 
-  const [seleccion, setSeleccion] = useState("");
-  const [cargando, setCargando] = useState(true);
+  const [seleccion, setSeleccion] =
+    useState("");
+
+  const [cargando, setCargando] =
+    useState(true);
+
   const [intentoCarga, setIntentoCarga] =
     useState(0);
 
@@ -888,9 +1123,10 @@ const SelectorAsignacion = ({ idPaciente }) => {
         setAsignaciones([]);
         setSeleccion("");
 
-        const datos = await obtenerMenusAsignados(
-          idPaciente
-        );
+        const datos =
+          await obtenerMenusAsignados(
+            idPaciente
+          );
 
         if (activo) {
           setAsignaciones(datos);
@@ -919,7 +1155,9 @@ const SelectorAsignacion = ({ idPaciente }) => {
   ]);
 
   const actualizar = () => {
-    setIntentoCarga((anterior) => anterior + 1);
+    setIntentoCarga(
+      (anterior) => anterior + 1
+    );
   };
 
   return (
@@ -962,7 +1200,9 @@ const SelectorAsignacion = ({ idPaciente }) => {
               id="asignacion"
               value={seleccion}
               onChange={(event) =>
-                setSeleccion(event.target.value)
+                setSeleccion(
+                  event.target.value
+                )
               }
               className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-content focus:border-health-500 focus:outline-none"
             >
@@ -970,20 +1210,28 @@ const SelectorAsignacion = ({ idPaciente }) => {
                 Selecciona un menú
               </option>
 
-              {asignaciones.map((asignacion) => (
-                <option
-                  key={asignacion.id_menu_asignado}
-                  value={String(
-                    asignacion.id_menu_asignado
-                  )}
-                >
-                  {asignacion.menu?.nombre_menu}
-                  {" — "}
-                  {asignacion.fecha_asignacion}
-                  {" — #"}
-                  {asignacion.id_menu_asignado}
-                </option>
-              ))}
+              {asignaciones.map(
+                (asignacion) => (
+                  <option
+                    key={
+                      asignacion.id_menu_asignado
+                    }
+                    value={String(
+                      asignacion.id_menu_asignado
+                    )}
+                  >
+                    {asignacion.menu?.nombre_menu}
+
+                    {" — "}
+
+                    {asignacion.fecha_asignacion}
+
+                    {" — #"}
+
+                    {asignacion.id_menu_asignado}
+                  </option>
+                )
+              )}
             </select>
           </div>
 
@@ -1027,12 +1275,14 @@ export const RegistroConsumo = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [searchParams] = useSearchParams();
+  const [searchParams] =
+    useSearchParams();
 
   const idAsignacion =
     searchParams.get("idAsignacion");
 
-  const idPaciente = user?.id_usuario;
+  const idPaciente =
+    user?.id_usuario;
 
   if (!idPaciente) {
     return (
@@ -1043,7 +1293,9 @@ export const RegistroConsumo = () => {
 
         <Button
           className="mt-4"
-          onClick={() => navigate("/paciente")}
+          onClick={() =>
+            navigate("/paciente")
+          }
         >
           Volver al panel
         </Button>
@@ -1054,7 +1306,9 @@ export const RegistroConsumo = () => {
   const idValido =
     idAsignacion !== null &&
     /^\d+$/.test(idAsignacion) &&
-    Number.isSafeInteger(Number(idAsignacion)) &&
+    Number.isSafeInteger(
+      Number(idAsignacion)
+    ) &&
     Number(idAsignacion) > 0;
 
   return (
@@ -1083,7 +1337,8 @@ export const RegistroConsumo = () => {
             role="alert"
             className="text-sm text-red-600"
           >
-            El identificador de la asignación no es válido.
+            El identificador de la asignación
+            no es válido.
           </p>
 
           <Button
