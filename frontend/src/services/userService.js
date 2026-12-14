@@ -53,6 +53,13 @@ export const actualizarUsuario = async (
   return data;
 };
 
+// Elimina un usuario mediante su identificador.
+// El backend comprueba si existen datos asociados
+// que impidan realizar la eliminación.
+export const eliminarUsuario = async (idUsuario) => {
+  await api.delete(`/usuarios/${idUsuario}`);
+};
+
 // Obtiene los pacientes registrados.
 export const obtenerPacientes = async (filtros = {}) => {
   const { data } = await api.get("/pacientes", {

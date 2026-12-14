@@ -1,7 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
 import { useNavigate } from "react-router-dom";
 
-import { obtenerUsuarios } from "../../services/userService";
+import {
+  obtenerUsuarios,
+  eliminarUsuario,
+} from "../../services/userService";
 
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
@@ -53,7 +62,7 @@ const obtenerEstadoCuenta = (usuario) => {
   return "Sin información";
 };
 
-// Columnas compartidas por el listado y la exportación.
+// Columnas compartidas por la tabla y la exportación.
 const COLUMNAS = [
   {
     key: "id_usuario",
@@ -91,7 +100,9 @@ const COLUMNAS = [
     key: "edad",
     label: "Edad",
     getText: (usuario) =>
-      usuario.edad == null ? "—" : String(usuario.edad),
+      usuario.edad == null
+        ? "—"
+        : String(usuario.edad),
     sortValue: (usuario) => usuario.edad,
   },
   {
@@ -148,6 +159,159 @@ const EstadoCuenta = ({ usuario }) => {
   );
 };
 
+// Ventana de confirmación de eliminación.
+const ConfirmarEliminacion = ({
+  usuario,
+  eliminando,
+  error,
+  onCancelar,
+  onConfirmar,
+}) => {
+  const dialogRef = useRef(null);
+  const cancelarRef = useRef(null);
+
+  useEffect(() => {
+    const dialogo = dialogRef.current;
+
+    if (dialogo && !dialogo.open) {
+      dialogo.showModal();
+      cancelarRef.current?.focus();
+    }
+
+    return () => {
+      if (dialogo?.open) {
+        dialogo.close();
+      }
+    };
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="titulo-eliminacion"
+      aria-describedby="descripcion-eliminacion"
+      className="m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl backdrop:bg-black/50"
+      onCancel={(event) => {
+        event.preventDefault();
+
+        if (!eliminando) {
+          onCancelar();
+        }
+      }}
+    >
+      <div className="space-y-5">
+        {/* Encabezado */}
+        <div className="flex items-start gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-xl font-bold text-red-600">
+            !
+          </div>
+
+          <div>
+            <h2
+              id="titulo-eliminacion"
+              className="text-xl font-bold text-content"
+            >
+              Eliminar usuario
+            </h2>
+
+            <p
+              id="descripcion-eliminacion"
+              className="mt-1 text-sm text-content-muted"
+            >
+              Confirma que deseas eliminar
+              permanentemente esta cuenta.
+            </p>
+          </div>
+        </div>
+
+        {/* Información del usuario */}
+        <div className="space-y-3 rounded-lg bg-gray-50 p-4">
+          <p className="text-sm text-content">
+            <strong>Identificador:</strong>{" "}
+            {usuario.id_usuario}
+          </p>
+
+          <p className="text-sm text-content">
+            <strong>Nombre:</strong>{" "}
+            {usuario.nombre}
+          </p>
+
+          <p className="break-all text-sm text-content">
+            <strong>Correo electrónico:</strong>{" "}
+            {usuario.email || "No disponible"}
+          </p>
+
+          <p className="text-sm text-content">
+            <strong>Rol:</strong>{" "}
+            {NOMBRES_ROLES[usuario.rol] ||
+              usuario.rol}
+          </p>
+
+          {usuario.rol === "paciente" && (
+            <p className="text-sm text-content">
+              <strong>Estado de cuenta:</strong>{" "}
+              {obtenerEstadoCuenta(usuario)}
+            </p>
+          )}
+        </div>
+
+        {/* Advertencias */}
+        <div className="space-y-2 rounded-lg border border-red-200 bg-red-50 p-4">
+          <p className="text-sm font-semibold text-red-700">
+            Esta acción es irreversible.
+          </p>
+
+          <p className="text-sm text-red-700">
+            El usuario perderá su cuenta y no podrá
+            acceder al sistema con sus credenciales.
+          </p>
+
+          <p className="text-sm text-red-700">
+            Si tiene información asociada que impide
+            su eliminación, el servidor rechazará
+            la operación.
+          </p>
+        </div>
+
+        {/* Error de eliminación */}
+        {error && (
+          <ApiError
+            mensaje={
+              error.codigo === "USUARIO_EN_USO"
+                ? "No se puede eliminar este usuario porque tiene información asociada o está protegido por el sistema."
+                : error.mensaje
+            }
+          />
+        )}
+
+        {/* Acciones */}
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <button
+            ref={cancelarRef}
+            type="button"
+            disabled={eliminando}
+            onClick={onCancelar}
+            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-content transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Cancelar
+          </button>
+
+          <button
+            type="button"
+            disabled={eliminando}
+            onClick={onConfirmar}
+            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {eliminando
+              ? "Eliminando..."
+              : "Eliminar definitivamente"}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+};
+
 export const AdminUsers = () => {
   const navigate = useNavigate();
 
@@ -163,11 +327,45 @@ export const AdminUsers = () => {
   const [errorExportacion, setErrorExportacion] =
     useState("");
 
+  // Estados relacionados con la eliminación.
+  const [usuarioSeleccionado, setUsuarioSeleccionado] =
+    useState(null);
+
+  const [eliminando, setEliminando] = useState(false);
+
+  const [mensajeExito, setMensajeExito] =
+    useState("");
+
+  const [avisoEliminacion, setAvisoEliminacion] =
+    useState("");
+
+  const [requiereActualizar, setRequiereActualizar] =
+    useState(false);
+
+  const operacionEnCurso = useRef(false);
+  const componenteActivo = useRef(true);
+
+  // Manejo independiente de errores de consulta.
   const {
     error,
     manejarError,
     limpiarErrores,
   } = useApiError();
+
+  // Manejo independiente de errores de eliminación.
+  const {
+    error: errorEliminacion,
+    manejarError: manejarErrorEliminacion,
+    limpiarErrores: limpiarErroresEliminacion,
+  } = useApiError();
+
+  useEffect(() => {
+    componenteActivo.current = true;
+
+    return () => {
+      componenteActivo.current = false;
+    };
+  }, []);
 
   // Consulta los usuarios mediante el backend real.
   useEffect(() => {
@@ -188,6 +386,8 @@ export const AdminUsers = () => {
 
         if (activo) {
           setUsuarios(datos);
+          setRequiereActualizar(false);
+          setAvisoEliminacion("");
         }
       } catch (error) {
         if (activo) {
@@ -262,7 +462,7 @@ export const AdminUsers = () => {
     COLUMNAS
   );
 
-  // Estadísticas del listado general.
+  // Estadísticas calculadas a partir del listado.
   const estadisticas = useMemo(() => {
     const pacientes = usuarios.filter(
       (usuario) => usuario.rol === "paciente"
@@ -293,17 +493,126 @@ export const AdminUsers = () => {
     setErrorExportacion("");
   };
 
+  // Recarga el listado desde el servidor.
   const actualizarListado = () => {
+    if (operacionEnCurso.current) return;
+
     setErrorExportacion("");
     setCargando(true);
     setIntentoCarga((valor) => valor + 1);
   };
 
-  // Navega al formulario en modo edición.
+  // Navega al formulario de edición.
   const editarUsuario = (usuario) => {
+    if (
+      eliminando ||
+      requiereActualizar
+    ) {
+      return;
+    }
+
     navigate(
       `/admin/usuarios/${usuario.id_usuario}/editar`
     );
+  };
+
+  // Abre la ventana de confirmación.
+  const solicitarEliminacion = (usuario) => {
+    if (
+      operacionEnCurso.current ||
+      cargando ||
+      error ||
+      requiereActualizar ||
+      usuario.rol === "jefe"
+    ) {
+      return;
+    }
+
+    limpiarErroresEliminacion();
+    setMensajeExito("");
+    setAvisoEliminacion("");
+    setUsuarioSeleccionado(usuario);
+  };
+
+  // Cierra la confirmación sin eliminar.
+  const cancelarEliminacion = () => {
+    if (operacionEnCurso.current) return;
+
+    setUsuarioSeleccionado(null);
+    limpiarErroresEliminacion();
+  };
+
+  // Ejecuta la eliminación mediante el backend real.
+  const confirmarEliminacion = async () => {
+    if (
+      !usuarioSeleccionado ||
+      operacionEnCurso.current ||
+      requiereActualizar ||
+      usuarioSeleccionado.rol === "jefe"
+    ) {
+      return;
+    }
+
+    const usuario = usuarioSeleccionado;
+
+    operacionEnCurso.current = true;
+
+    setEliminando(true);
+    setMensajeExito("");
+    limpiarErroresEliminacion();
+
+    try {
+      await eliminarUsuario(usuario.id_usuario);
+
+      if (!componenteActivo.current) return;
+
+      // Solo se modifica el listado después
+      // de que el servidor confirme la eliminación.
+      setUsuarios((anteriores) =>
+        anteriores.filter(
+          (elemento) =>
+            String(elemento.id_usuario) !==
+            String(usuario.id_usuario)
+        )
+      );
+
+      setUsuarioSeleccionado(null);
+
+      setMensajeExito(
+        `El usuario ${usuario.nombre} fue eliminado correctamente.`
+      );
+    } catch (error) {
+      if (!componenteActivo.current) return;
+
+      const errorNormalizado =
+        manejarErrorEliminacion(error);
+
+      // Ante un resultado incierto no se debe repetir
+      // la eliminación sin consultar nuevamente el servidor.
+      const resultadoIncierto =
+        errorNormalizado?.tipo === "red" ||
+        errorNormalizado?.tipo === "cancelacion" ||
+        errorNormalizado?.tipo === "inesperado" ||
+        errorNormalizado?.status >= 500;
+
+      if (
+        resultadoIncierto ||
+        errorNormalizado?.status === 404
+      ) {
+        setUsuarioSeleccionado(null);
+        setRequiereActualizar(true);
+
+        setAvisoEliminacion(
+          "No se pudo confirmar el estado actual del usuario. Actualiza el listado antes de realizar otra operación."
+        );
+      }
+    } finally {
+      operacionEnCurso.current = false;
+
+      if (componenteActivo.current) {
+        setEliminando(false);
+      }
+    }
   };
 
   // Exporta exclusivamente los usuarios visibles.
@@ -311,6 +620,8 @@ export const AdminUsers = () => {
     if (
       cargando ||
       error ||
+      eliminando ||
+      requiereActualizar ||
       sortedRows.length === 0
     ) {
       return;
@@ -399,6 +710,7 @@ export const AdminUsers = () => {
         <div className="flex flex-wrap gap-3">
           <Button
             variant="outline"
+            disabled={eliminando}
             onClick={() =>
               navigate("/admin/usuarios/pendientes")
             }
@@ -408,6 +720,7 @@ export const AdminUsers = () => {
 
           <Button
             variant="health"
+            disabled={eliminando}
             onClick={() =>
               navigate("/admin/usuarios/nuevo")
             }
@@ -417,8 +730,64 @@ export const AdminUsers = () => {
         </div>
       </header>
 
+      {/* Confirmación de eliminación exitosa */}
+      {mensajeExito && (
+        <div
+          role="status"
+          className="flex items-start justify-between gap-4 rounded-lg border border-green-200 bg-green-50 p-4"
+        >
+          <div>
+            <p className="font-semibold text-green-700">
+              Usuario eliminado correctamente
+            </p>
+
+            <p className="mt-1 text-sm text-green-700">
+              {mensajeExito}
+            </p>
+
+            <p className="mt-1 text-xs text-green-700">
+              El listado y las estadísticas se han
+              actualizado.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            aria-label="Cerrar mensaje"
+            onClick={() => setMensajeExito("")}
+            className="text-green-700 hover:text-green-900"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* Aviso de listado desactualizado */}
+      {requiereActualizar && (
+        <div
+          role="alert"
+          className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4"
+        >
+          <p className="font-semibold text-amber-800">
+            Es necesario actualizar el listado
+          </p>
+
+          <p className="text-sm text-amber-700">
+            {avisoEliminacion}
+          </p>
+
+          <Button
+            variant="outline"
+            disabled={cargando || eliminando}
+            onClick={actualizarListado}
+          >
+            Actualizar listado
+          </Button>
+        </div>
+      )}
+
       {/* Estadísticas */}
-      {!cargando && !error && (
+      {!cargando && !error && !requiereActualizar && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Card className="space-y-2">
             <p className="text-sm text-content-muted">
@@ -514,7 +883,7 @@ export const AdminUsers = () => {
 
           <Button
             variant="outline"
-            disabled={cargando}
+            disabled={cargando || eliminando}
             onClick={actualizarListado}
           >
             Actualizar listado
@@ -523,7 +892,7 @@ export const AdminUsers = () => {
       </Card>
 
       {/* Resumen de resultados */}
-      {!cargando && !error && (
+      {!cargando && !error && !requiereActualizar && (
         <Card className="space-y-2">
           <p className="text-sm text-content-muted">
             Usuarios encontrados
@@ -552,6 +921,8 @@ export const AdminUsers = () => {
             disabled={
               cargando ||
               Boolean(error) ||
+              eliminando ||
+              requiereActualizar ||
               sortedRows.length === 0
             }
           >
@@ -574,6 +945,13 @@ export const AdminUsers = () => {
             mensaje={error.mensaje}
             onRetry={actualizarListado}
           />
+        ) : requiereActualizar ? (
+          <Card className="p-8 text-center">
+            <p className="text-content-muted">
+              Actualiza el listado para consultar
+              el estado real de los usuarios.
+            </p>
+          </Card>
         ) : sortedRows.length === 0 ? (
           <Card className="space-y-3 p-8 text-center">
             <h3 className="font-semibold text-content">
@@ -631,20 +1009,61 @@ export const AdminUsers = () => {
                   <EstadoCuenta usuario={usuario} />
                 </td>
 
+                {/* Acciones administrativas */}
                 <td className="whitespace-nowrap px-6 py-4">
-                  <Button
-                    variant="outline"
-                    onClick={() => editarUsuario(usuario)}
-                    aria-label={`Editar usuario ${usuario.nombre}`}
-                  >
-                    Editar
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      disabled={
+                        eliminando ||
+                        requiereActualizar
+                      }
+                      onClick={() =>
+                        editarUsuario(usuario)
+                      }
+                      aria-label={`Editar usuario ${usuario.nombre}`}
+                    >
+                      Editar
+                    </Button>
+
+                    <button
+                      type="button"
+                      disabled={
+                        eliminando ||
+                        requiereActualizar ||
+                        usuario.rol === "jefe"
+                      }
+                      onClick={() =>
+                        solicitarEliminacion(usuario)
+                      }
+                      aria-label={`Eliminar usuario ${usuario.nombre}`}
+                      title={
+                        usuario.rol === "jefe"
+                          ? "El jefe de nutrición no puede eliminarse."
+                          : "Eliminar usuario"
+                      }
+                      className="rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Eliminar
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
           </Table>
         )}
       </div>
+
+      {/* Ventana de confirmación */}
+      {usuarioSeleccionado && (
+        <ConfirmarEliminacion
+          usuario={usuarioSeleccionado}
+          eliminando={eliminando}
+          error={errorEliminacion}
+          onCancelar={cancelarEliminacion}
+          onConfirmar={confirmarEliminacion}
+        />
+      )}
     </section>
   );
 };
