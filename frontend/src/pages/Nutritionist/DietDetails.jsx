@@ -131,7 +131,7 @@ export const DietDetails = () => {
       }
     };
 
-    setCargando(true);
+  
     cargarDatos();
 
     return () => {
@@ -171,9 +171,7 @@ export const DietDetails = () => {
 
     if (id && (esJefe || esNutricionista)) {
       cargarPacientes();
-    } else {
-      setCargandoPacientes(false);
-    }
+    } 
 
     return () => {
       componenteActivo = false;
@@ -229,11 +227,7 @@ export const DietDetails = () => {
 
     if (id && puedeVerDieta) {
       cargarDisponibilidad();
-    } else {
-      setDisponibilidadCalorica(null);
-      setCargandoDisponibilidad(false);
-    }
-
+    } 
     return () => {
       componenteActivo = false;
     };
