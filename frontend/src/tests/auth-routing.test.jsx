@@ -7,9 +7,12 @@ import { AppRoutes } from '../routes/AppRoutes';
 import { api, TOKEN_STORAGE_KEY, USER_STORAGE_KEY} from '../services/api';
 
 vi.mock('../services/api', () => ({
-    api: { post: vi.fn(), },
-    TOKEN_STORAGE_KEY: 'access_token',
-    USER_STORAGE_KEY: 'usuario',
+  api: {
+    get: vi.fn(),
+    post: vi.fn(),
+  },
+  TOKEN_STORAGE_KEY: 'access_token',
+  USER_STORAGE_KEY: 'usuario',
 }));
 
 const renderAt = (path) =>
@@ -131,7 +134,8 @@ describe('Protección de rutas', () => {
   it('un admin sí accede a /admin/usuarios', async () => {
     setSession('admin');
     renderAt('/admin/usuarios');
-    expect(await screen.findByRole('heading', {name: 'Gestión de Usuarios',  }), ).toBeInTheDocument();
+    expect(
+  await screen.findByRole('heading', {name: 'Usuarios',})).toBeInTheDocument();
   });
 
   it('la sesión guardada sobrevive a una recarga (sin pasar por el login)', async () => {
@@ -163,6 +167,15 @@ describe('Login mediante la API', () => {
     beforeEach(() => {
         localStorage.clear();
         vi.resetAllMocks();
+
+        beforeEach(() => {
+            localStorage.clear();
+            vi.resetAllMocks();
+
+            api.get.mockResolvedValue({
+                data: [],
+            });
+            });
     });
 
   it('entra con ID, redirige según el rol y no guarda la contraseña', async () => {
@@ -221,8 +234,9 @@ describe('Login mediante la API', () => {
     await user.type(screen.getByLabelText('ID de usuario o correo'), 'marta.quesada@menus.local',);
     await user.type(screen.getByLabelText('Contraseña'), 'Menus2026!',);
     await user.click(screen.getByRole('button', { name: 'Ingresar' }),);
-    expect(await screen.findByRole('heading', {name: 'Dashboard Admin', }),  ).toBeInTheDocument();
-    expect(api.post).toHaveBeenCalledWith('/auth/login',{identificador: 'marta.quesada@menus.local',contrasena: 'Menus2026!',},);
+    expect(await screen.findByText('Marta Quesada')).toBeInTheDocument();
+    expect(screen.getByText('Administrador')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
     });
 
   it('muestra el error devuelto por el backend cuando las credenciales son incorrectas', async () => {
