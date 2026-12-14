@@ -101,6 +101,29 @@ def get_diet(db: Connection, diet_id: int) -> dict | None:
     return result
 
 
+def get_diet_patients(db: Connection, diet_id: int, nutritionist_id: int) -> list[dict]:
+    if db.execute(text("SELECT 1 FROM dieta WHERE id_dieta = :id"), {"id": diet_id}).first() is None:
+        raise AppError(404, "NO_ENCONTRADO", "La dieta no existe.")
+    if not nutritionist_attends_diet(db, nutritionist_id, diet_id):
+        raise AppError(403, "NUTRICIONISTA_NO_AUTORIZADO", "No atiende esta dieta.")
+
+    rows = db.execute(
+        text(
+            """
+            SELECT u.id_usuario, u.nombre, u.email, 'paciente' AS rol,
+                   p.edad, p.sala, p.estado_cuenta
+            FROM inscripcion_dieta i
+            JOIN paciente p ON p.id_usuario = i.id_paciente
+            JOIN usuario u ON u.id_usuario = p.id_usuario
+            WHERE i.id_dieta = :diet_id AND p.estado_cuenta = 'activa'
+            ORDER BY u.nombre, u.id_usuario
+            """
+        ),
+        {"diet_id": diet_id},
+    ).mappings().all()
+    return [dict(row) for row in rows]
+
+
 def create_diet(
     db: Connection, name: str, program: str, state: str, group_ids: list[int], restrictions: list[dict]
 ) -> dict:

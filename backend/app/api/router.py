@@ -1,5 +1,19 @@
 from fastapi import APIRouter
-from app.api import auth,grupos,dietas,alimentos,fichas,pacientes,reportes,usuarios, menus
+from app.api import (
+    alimentos,
+    asignaciones,
+    auth,
+    dietas,
+    fichas,
+    grupos,
+    menus,
+    pacientes,
+    reportes,
+    solicitudes,
+    usuarios,
+    valoraciones,
+)
+
 api_router = APIRouter()
 api_router.include_router(grupos.router)
 api_router.include_router(auth.router)
@@ -10,3 +24,6 @@ api_router.include_router(alimentos.router)
 api_router.include_router(fichas.router)
 api_router.include_router(pacientes.router)
 api_router.include_router(usuarios.router)
+api_router.include_router(asignaciones.router)
+api_router.include_router(solicitudes.router)
+api_router.include_router(valoraciones.router)
