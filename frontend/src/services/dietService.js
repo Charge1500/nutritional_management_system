@@ -73,3 +73,12 @@ export const asignarNutricionistasADieta = async (
 
   return data;
 };
+
+// Obtiene los pacientes asociados a una dieta.
+// Solo pueden consultarlos el jefe o los nutricionistas
+// autorizados para trabajar con esa dieta.
+export const obtenerPacientesDeDieta = async (idDieta) => {
+  const respuesta = await api.get(`/dietas/${idDieta}/pacientes`);
+
+  return respuesta.data;
+};

@@ -10,6 +10,7 @@ import {
   obtenerDietasAutorizadas,
   eliminarDieta,
   asignarNutricionistasADieta,
+  obtenerPacientesDeDieta
 } from "../../services/dietService";
 
 import { obtenerNutricionistas } from "../../services/userService";
@@ -17,13 +18,14 @@ import { obtenerNutricionistas } from "../../services/userService";
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { ConfirmModal } from "../../components/ConfirmModal";
-import  ApiError  from "../../components/ApiError";
+import ApiError from "../../components/ApiError";
 
 import { useAuth } from "../../hooks/useAuth";
 import { useApiError } from "../../hooks/useApiError";
 
 import { ROLES } from "../../data/roles";
 import { formatearFecha } from "../../utils/dateUtils";
+import { DietPatients } from "../../components/diets/DietPatients";
 
 export const DietDetails = () => {
   const { user } = useAuth();
@@ -51,6 +53,10 @@ export const DietDetails = () => {
   const [cargandoNutricionistas, setCargandoNutricionistas] = useState(false);
   const [guardandoAsignacion, setGuardandoAsignacion] = useState(false);
 
+  // Pacientes asociados a la dieta.
+  const [pacientes, setPacientes] = useState([]);
+  const [cargandoPacientes, setCargandoPacientes] = useState(true);
+
   // Manejo independiente de errores por operación.
   const {
     error: errorCarga,
@@ -74,6 +80,12 @@ export const DietDetails = () => {
     error: errorAsignacion,
     manejarError: manejarErrorAsignacion,
     limpiarErrores: limpiarErrorAsignacion,
+  } = useApiError();
+
+  const {
+    error: errorPacientes,
+    manejarError: manejarErrorPacientes,
+    limpiarErrores: limpiarErrorPacientes,
   } = useApiError();
 
   // Carga la dieta y, cuando corresponde, las dietas autorizadas.
@@ -120,7 +132,47 @@ export const DietDetails = () => {
     manejarErrorCarga,
     limpiarErrorCarga,
   ]);
+  // Carga los pacientes asociados a la dieta.
+  useEffect(() => {
+    let componenteActivo = true;
 
+    const cargarPacientes = async () => {
+      try {
+        setCargandoPacientes(true);
+        limpiarErrorPacientes();
+
+        const datos = await obtenerPacientesDeDieta(id);
+
+        if (componenteActivo) {
+          setPacientes(datos);
+        }
+      } catch (err) {
+        if (!componenteActivo) return;
+
+        manejarErrorPacientes(err);
+      } finally {
+        if (componenteActivo) {
+          setCargandoPacientes(false);
+        }
+      }
+    };
+
+    if (id && (esJefe || esNutricionista)) {
+      cargarPacientes();
+    } else {
+      setCargandoPacientes(false);
+    }
+
+    return () => {
+      componenteActivo = false;
+    };
+  }, [
+    id,
+    esJefe,
+    esNutricionista,
+    manejarErrorPacientes,
+    limpiarErrorPacientes,
+  ]);
   // Elimina la dieta y regresa al listado.
   const handleEliminar = async () => {
     try {
@@ -197,8 +249,13 @@ export const DietDetails = () => {
       )
     );
 
+    const puedeGestionar = esJefe &&
+    !cargandoPacientes &&
+    !errorPacientes &&
+    pacientes.length === 0 ;
   const grupos = dieta?.grupos ?? [];
   const restricciones = dieta?.restricciones ?? [];
+
 
   if (cargando) {
     return (
@@ -288,7 +345,7 @@ export const DietDetails = () => {
           Volver
         </Button>
 
-        {esJefe && (
+        {puedeGestionar && (
           <div className="flex flex-wrap gap-3">
             <Button
               variant="health"
@@ -331,11 +388,10 @@ export const DietDetails = () => {
           </h1>
 
           <span
-            className={`rounded-full px-3 py-1 text-xs font-medium ${
-              dieta.estado === "guardado"
+            className={`rounded-full px-3 py-1 text-xs font-medium ${dieta.estado === "guardado"
                 ? "bg-green-100 text-green-700"
                 : "bg-slate-100 text-slate-700"
-            }`}
+              }`}
           >
             {dieta.estado === "guardado" ? "Guardado" : "Borrador"}
           </span>
@@ -394,6 +450,12 @@ export const DietDetails = () => {
           onAsignar={abrirModalAsignacion}
         />
       )}
+
+      <DietPatients
+        pacientes={pacientes}
+        cargando={cargandoPacientes}
+        error={errorPacientes?.mensaje || ""}
+      />
 
       {/* Grupos nutricionales. */}
       <Card className="space-y-4">
