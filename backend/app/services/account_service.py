@@ -2,11 +2,12 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
-from app.core.errors import AppError
+from app.core.errors import AppError, sin_permiso
 from app.core.security import hash_password
 from app.services import usuario_service
 
 _USERS = f"SELECT * FROM ({usuario_service._SELECT_USUARIO}) AS u"
+_USER_FOR_UPDATE = usuario_service._SELECT_USUARIO + " WHERE u.id_usuario = :id FOR UPDATE OF u"
 
 
 def _public(row) -> dict:
@@ -27,6 +28,17 @@ def list_users(db: Connection, role: str | None = None, account_state: str | Non
 def list_nutritionists(db: Connection) -> list[dict]:
     sql = f"{_USERS} WHERE u.rol IN ('nutricionista', 'jefe') ORDER BY u.nombre"
     return [_public(row) for row in db.execute(text(sql)).mappings().all()]
+
+
+def list_reviewers(db: Connection) -> list[dict]:
+    sql = """
+        SELECT u.id_usuario, u.nombre, n.especialidad
+        FROM jefe j
+        JOIN nutricionista n ON n.id_usuario = j.id_usuario
+        JOIN usuario u ON u.id_usuario = j.id_usuario
+        ORDER BY u.nombre, u.id_usuario
+    """
+    return [dict(row) for row in db.execute(text(sql)).mappings().all()]
 
 
 def _next_user_id(db: Connection) -> int:
@@ -92,3 +104,108 @@ def create_staff_user(
         db.rollback()
         raise
     return _public(usuario_service.get_usuario_por_id(db, user_id))
+
+
+def update_user(db: Connection, user_id: int, changes: dict) -> dict | None:
+    try:
+        row = db.execute(
+            text(_USER_FOR_UPDATE),
+            {"id": user_id},
+        ).mappings().first()
+        if row is None:
+            db.rollback()
+            return None
+
+        role = row["rol"]
+        if "especialidad" in changes and role not in ("nutricionista", "jefe"):
+            raise AppError(
+                422, "DATOS_INVALIDOS", "Revise los campos marcados.",
+                {"especialidad": "Solo se puede actualizar para un nutricionista."},
+            )
+        patient_fields = {key: value for key, value in changes.items() if key in ("edad", "sala")}
+        if patient_fields and role != "paciente":
+            raise AppError(
+                422, "DATOS_INVALIDOS", "Revise los campos marcados.",
+                {key: "Este campo solo corresponde a un paciente." for key in patient_fields},
+            )
+
+        user_changes = {key: value for key, value in changes.items() if key in ("nombre", "email")}
+        if user_changes:
+            assignments = ", ".join(f"{key} = :{key}" for key in user_changes)
+            if "nombre" in user_changes:
+                user_changes["nombre"] = user_changes["nombre"].strip()
+            if "email" in user_changes:
+                user_changes["email"] = user_changes["email"].strip().lower()
+            db.execute(
+                text(f"UPDATE usuario SET {assignments} WHERE id_usuario = :id"),
+                {**user_changes, "id": user_id},
+            )
+
+        if "especialidad" in changes:
+            db.execute(
+                text("UPDATE nutricionista SET especialidad = :especialidad WHERE id_usuario = :id"),
+                {"especialidad": changes["especialidad"].strip(), "id": user_id},
+            )
+        patient_changes = {key: value for key, value in changes.items() if key in ("edad", "sala")}
+        if patient_changes:
+            assignments = ", ".join(f"{key} = :{key}" for key in patient_changes)
+            if "sala" in patient_changes:
+                patient_changes["sala"] = patient_changes["sala"].strip()
+            db.execute(
+                text(f"UPDATE paciente SET {assignments} WHERE id_usuario = :id"),
+                {**patient_changes, "id": user_id},
+            )
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        _raise_if_duplicate_email(error)
+        raise
+    except Exception:
+        db.rollback()
+        raise
+    return _public(usuario_service.get_usuario_por_id(db, user_id))
+
+
+def delete_user(db: Connection, user_id: int) -> bool:
+    try:
+        row = db.execute(
+            text(_USER_FOR_UPDATE),
+            {"id": user_id},
+        ).mappings().first()
+        if row is None:
+            db.rollback()
+            return False
+        if row["rol"] == "jefe":
+            raise AppError(409, "USUARIO_EN_USO", "No se puede eliminar al jefe.")
+
+        in_use = db.execute(
+            text(
+                """
+                SELECT
+                    EXISTS (SELECT 1 FROM alimento WHERE id_creador = :id)
+                    OR EXISTS (SELECT 1 FROM menu WHERE id_creador = :id OR id_jefe_indica = :id)
+                    OR EXISTS (SELECT 1 FROM menu_asignado WHERE id_paciente = :id OR id_nutricionista = :id)
+                    OR EXISTS (SELECT 1 FROM valoracion_nutricional WHERE id_nutricionista = :id)
+                    OR EXISTS (SELECT 1 FROM solicitud WHERE id_remitente = :id OR id_destinatario = :id)
+                    OR EXISTS (SELECT 1 FROM nutricionista_dieta WHERE id_nutricionista = :id)
+                    OR EXISTS (SELECT 1 FROM paciente WHERE id_nutri_registra = :id)
+                """
+            ),
+            {"id": user_id},
+        ).scalar_one()
+        if in_use:
+            raise AppError(
+                409, "USUARIO_EN_USO",
+                "El usuario tiene datos asociados y no se puede eliminar.",
+            )
+        db.execute(text("DELETE FROM usuario WHERE id_usuario = :id"), {"id": user_id})
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        if getattr(error.orig, "sqlstate", None) == "23503":
+            raise AppError(409, "USUARIO_EN_USO", "El usuario tiene datos asociados y no se puede eliminar.")
+        raise
+    except Exception:
+        db.rollback()
+        raise
+    return True

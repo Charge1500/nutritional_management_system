@@ -2,6 +2,7 @@
 import { Card } from "../Card";
 import { Button } from "../Button";
 import { useNavigate } from "react-router-dom";
+import { formatearFecha } from "../../utils/dateUtils";
 
 // Componente visual de un menú asignado.
 // Recibe la asignación, sus alimentos y sus consumos.
@@ -12,12 +13,15 @@ export const MenuCard = ({
 }) => {
   const navigate = useNavigate();
 
-  const {
-    id_asignacion,
-    menu,
-    dieta,
-    fecha_asignacion,
-  } = asignacion;
+const {
+  menu,
+  dieta,
+  fecha_asignacion,
+} = asignacion;
+
+const idAsignacion =
+  asignacion.id_menu_asignado ??
+  asignacion.id_asignacion;
 
   if (!menu) {
     return (
@@ -30,18 +34,26 @@ export const MenuCard = ({
   }
 
   // Buscamos el consumo correspondiente a cada alimento.
-  const alimentosConConsumo = alimentos.map((alimento) => {
-    const consumo = consumos.find(
-      (c) =>
-        Number(c.id_alimento) ===
-        Number(alimento.id_alimento)
-    );
+// Ordenamos los consumos del más reciente al más antiguo.
+const consumosOrdenados = [...consumos].sort(
+  (a, b) =>
+    new Date(b.fecha_hora) - new Date(a.fecha_hora) ||
+    Number(b.id_consumo) - Number(a.id_consumo)
+);
 
-    return {
-      ...alimento,
-      resultado: consumo?.resultado || null,
-    };
-  });
+// Obtenemos el último consumo de cada alimento.
+const alimentosConConsumo = alimentos.map((alimento) => {
+  const consumo = consumosOrdenados.find(
+    (c) =>
+      Number(c.id_alimento) ===
+      Number(alimento.id_alimento)
+  );
+
+  return {
+    ...alimento,
+    resultado: consumo?.resultado ?? null,
+  };
+});
 
   // Calculamos el progreso del menú.
   const totalAlimentos = alimentos.length;
@@ -73,9 +85,9 @@ export const MenuCard = ({
     colorEstado = "bg-blue-100 text-blue-700";
   }
 
-  const registrarConsumo = () => {
-    navigate(`/paciente/consumo?idAsignacion=${id_asignacion}`);
-  };
+ const registrarConsumo = () => {
+  navigate(`/paciente/consumo?idAsignacion=${idAsignacion}`);
+};
 
   return (
     <Card className="space-y-4">
@@ -172,7 +184,11 @@ export const MenuCard = ({
 
       {/* Fecha */}
       <p className="text-sm text-content-muted">
-        Asignado el {fecha_asignacion}
+       Asignado el {formatearFecha(
+  fecha_asignacion?.length === 10
+    ? `${fecha_asignacion}T00:00:00`
+    : fecha_asignacion
+)}
       </p>
 
       {/* Acción */}

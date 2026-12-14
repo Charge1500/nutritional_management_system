@@ -35,3 +35,4 @@ Thumbs.db
 *.log
 *.sqlite3
 backend/exports/
+backups/

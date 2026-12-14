@@ -1,39 +1,169 @@
 
-import { useState } from "react";
+import { useAuth } from "../../hooks/useAuth";
+
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { obtenerMenus } from "../../services/menuService";
+import {
+  obtenerTodasLasDietas,
+  obtenerDietasAutorizadas,
+} from "../../services/dietService";
+
 import { MenuCard } from "../../components/nutritionist/MenuCard";
 import { Button } from "../../components/Button";
 
 export const NutritionistMenu = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
 
-  // Obtener todos los menús registrados.
-  const menus = obtenerMenus();
+  // Datos
+  const [menus, setMenus] = useState([]);
+  const [dietas, setDietas] = useState([]);
 
-  // Sustituir por el ID del nutricionista autenticado.
-  const ID_NUTRICIONISTA = 1;
-
-  // Filtro seleccionado.
+  // Filtros
   const [filtro, setFiltro] = useState("todos");
+  const [estado, setEstado] = useState("");
+  const [idDieta, setIdDieta] = useState("");
 
-  const crearMenu = () => {
-    navigate("/nutricionista/menus/nuevo");
-  };
+  // Estados de interfaz
+  const [cargando, setCargando] = useState(true);
+  const [cargandoDietas, setCargandoDietas] = useState(true);
+  const [error, setError] = useState("");
+  const [errorDietas, setErrorDietas] = useState("");
 
-  // Filtrar los menús según su creador.
+  const esJefe = user?.rol === "jefe";
+
+  // ============================================================
+  // CARGAR DIETAS DISPONIBLES
+  // ============================================================
+
+  useEffect(() => {
+    if (!user) return;
+
+    let componenteActivo = true;
+
+    const cargarDietas = async () => {
+      try {
+        const respuesta = esJefe
+          ? await obtenerTodasLasDietas()
+          : await obtenerDietasAutorizadas();
+
+        if (componenteActivo) {
+          setDietas(respuesta);
+        }
+      } catch (err) {
+        if (componenteActivo) {
+          setErrorDietas(
+            err.response?.data?.mensaje ||
+            err.response?.data?.detail ||
+            "No se pudieron cargar las dietas."
+          );
+        }
+      } finally {
+        if (componenteActivo) {
+          setCargandoDietas(false);
+        }
+      }
+    };
+
+    cargarDietas();
+
+    return () => {
+      componenteActivo = false;
+    };
+  }, [user, esJefe]);
+
+  // ============================================================
+  // CARGAR MENÚS CON LOS FILTROS DEL BACKEND
+  // ============================================================
+
+  useEffect(() => {
+    if (!user) return;
+
+    let componenteActivo = true;
+
+    const cargarMenus = async () => {
+      const filtros = {};
+
+      if (estado) {
+        filtros.estado = estado;
+      }
+
+      if (idDieta) {
+        filtros.id_dieta = Number(idDieta);
+      }
+
+      try {
+        setCargando(true);
+        setError("");
+
+        const respuesta = await obtenerMenus(filtros);
+
+        if (componenteActivo) {
+          setMenus(respuesta);
+        }
+      } catch (err) {
+        if (componenteActivo) {
+          setError(
+            err.response?.data?.mensaje ||
+            err.response?.data?.detail ||
+            "No se pudieron cargar los menús."
+          );
+        }
+      } finally {
+        if (componenteActivo) {
+          setCargando(false);
+        }
+      }
+    };
+
+    cargarMenus();
+
+    return () => {
+      componenteActivo = false;
+    };
+  }, [user, estado, idDieta]);
+
+  // ============================================================
+  // FILTRO LOCAL POR CREADOR
+  // ============================================================
+
   const menusFiltrados =
     filtro === "propios"
       ? menus.filter(
           (menu) =>
-            Number(menu.id_usuario_creador) === ID_NUTRICIONISTA
+            Number(menu.id_creador) === Number(user?.id_usuario)
         )
       : menus;
 
+  // ============================================================
+  // ACCIONES
+  // ============================================================
+
+  const crearMenuManual = () => {
+    if (!esJefe) return;
+    navigate("/jefe/menus/nuevo/manual");
+  };
+
+  const crearMenuAutomatico = () => {
+    navigate("/nutricionista/menus/nuevo");
+  };
+
+  const limpiarFiltros = () => {
+    setEstado("");
+    setIdDieta("");
+    setFiltro("todos");
+  };
+
+  // ============================================================
+  // INTERFAZ
+  // ============================================================
+
   return (
     <section className="space-y-6">
-      {/* Encabezado de la página */}
+
+      {/* Encabezado */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-health-700">
@@ -45,9 +175,24 @@ export const NutritionistMenu = () => {
           </p>
         </div>
 
-        <Button variant="food" onClick={crearMenu}>
-          + Generar menú
-        </Button>
+        {/* Botones de creación */}
+        <div className="flex flex-col sm:flex-row gap-3">
+          {esJefe && (
+            <Button
+              variant="secondary"
+              onClick={crearMenuManual}
+            >
+              + Generar menú manual
+            </Button>
+          )}
+
+          <Button
+            variant="food"
+            onClick={crearMenuAutomatico}
+          >
+            + Generar menú automático
+          </Button>
+        </div>
       </div>
 
       {/* Resumen */}
@@ -55,7 +200,7 @@ export const NutritionistMenu = () => {
         <p className="text-sm text-content-muted">
           {filtro === "propios"
             ? "Total de menús creados por ti"
-            : "Total de menús registrados"}
+            : "Total de menús disponibles"}
         </p>
 
         <p className="mt-1 text-2xl font-bold text-content">
@@ -63,44 +208,109 @@ export const NutritionistMenu = () => {
         </p>
       </div>
 
-      {/* Filtro de menús */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Filtros */}
+      <div className="space-y-4">
         <h2 className="text-lg font-semibold text-content">
           Listado de menús
         </h2>
 
-        <div className="flex gap-2 rounded-lg bg-background p-1">
-          <button
-            type="button"
-            onClick={() => setFiltro("todos")}
-            className={`rounded-md px-4 py-2 text-sm font-medium transition ${
-              filtro === "todos"
-                ? "bg-surface text-health-700 shadow-sm"
-                : "text-content-muted hover:text-content"
-            }`}
-          >
-            Todos los menús
-          </button>
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
 
-          <button
-            type="button"
-            onClick={() => setFiltro("propios")}
-            className={`rounded-md px-4 py-2 text-sm font-medium transition ${
-              filtro === "propios"
-                ? "bg-surface text-health-700 shadow-sm"
-                : "text-content-muted hover:text-content"
-            }`}
+          {/* Todos / Mis menús */}
+          <div className="flex gap-2 rounded-lg bg-background p-1">
+            <button
+              type="button"
+              onClick={() => setFiltro("todos")}
+              className={`rounded-md px-4 py-2 text-sm font-medium transition ${
+                filtro === "todos"
+                  ? "bg-surface text-health-700 shadow-sm"
+                  : "text-content-muted hover:text-content"
+              }`}
+            >
+              Todos
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFiltro("propios")}
+              className={`rounded-md px-4 py-2 text-sm font-medium transition ${
+                filtro === "propios"
+                  ? "bg-surface text-health-700 shadow-sm"
+                  : "text-content-muted hover:text-content"
+              }`}
+            >
+              Mis menús
+            </button>
+          </div>
+
+          {/* Selector de dieta */}
+          <select
+            value={idDieta}
+            onChange={(e) => setIdDieta(e.target.value)}
+            disabled={cargandoDietas}
+            className="rounded-lg border border-gray-200 bg-surface px-3 py-2 text-sm text-content"
           >
-            Mis menús
-          </button>
+            <option value="">
+              Todas las dietas
+            </option>
+
+            {dietas.map((dieta) => (
+              <option
+                key={dieta.id_dieta}
+                value={dieta.id_dieta}
+              >
+                {dieta.nombre_dieta}
+              </option>
+            ))}
+          </select>
+
+          {/* Selector de estado */}
+          <select
+            value={estado}
+            onChange={(e) => setEstado(e.target.value)}
+            className="rounded-lg border border-gray-200 bg-surface px-3 py-2 text-sm text-content"
+          >
+            <option value="">Todos los estados</option>
+            <option value="borrador">Borrador</option>
+            <option value="pendiente">Pendiente</option>
+            <option value="aprobado">Aprobado</option>
+            <option value="rechazado">Rechazado</option>
+          </select>
+
+          {/* Limpiar filtros */}
+          <Button
+            variant="secondary"
+            onClick={limpiarFiltros}
+          >
+            Limpiar filtros
+          </Button>
         </div>
+
+        {errorDietas && (
+          <p className="text-sm text-red-600">
+            {errorDietas}
+          </p>
+        )}
       </div>
 
-      {/* Listado filtrado */}
-      {menusFiltrados.length > 0 ? (
+      {/* Listado */}
+      {cargando ? (
+        <div className="py-12 text-center text-content-muted">
+          Cargando menús...
+        </div>
+      ) : error ? (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+          <p className="text-sm text-red-700">
+            {error}
+          </p>
+        </div>
+      ) : menusFiltrados.length > 0 ? (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
           {menusFiltrados.map((menu) => (
-            <MenuCard key={menu.id_menu} menu={menu} />
+            <MenuCard
+              key={menu.id_menu}
+              menu={menu}
+            />
           ))}
         </div>
       ) : (
@@ -108,13 +318,11 @@ export const NutritionistMenu = () => {
           <h2 className="text-lg font-semibold text-content">
             {filtro === "propios"
               ? "Todavía no has creado menús"
-              : "No hay menús registrados"}
+              : "No hay menús disponibles"}
           </h2>
 
           <p className="mt-2 text-sm text-content-muted">
-            {filtro === "propios"
-              ? "Cuando generes un menú, aparecerá en esta sección."
-              : "Cuando haya menús disponibles, aparecerán en esta sección."}
+            No se encontraron menús con los filtros seleccionados.
           </p>
         </div>
       )}

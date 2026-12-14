@@ -1,0 +1,39 @@
+import { api } from "./api";
+
+// Consulta las solicitudes del usuario autenticado.
+export const obtenerSolicitudes = async (
+  filtros = {}
+) => {
+  const { data } = await api.get("/solicitudes", {
+    params: filtros,
+  });
+
+  return data;
+};
+
+// Consulta las solicitudes de revalorización.
+export const obtenerSolicitudesRevalorizacion = async (
+  filtros = {}
+) => {
+  return obtenerSolicitudes({
+    ...filtros,
+    tipo: "revalorizacion",
+  });
+};
+
+// Envía una solicitud de revalorización
+// al nutricionista seleccionado.
+export const crearSolicitudRevalorizacion = async (
+  idNutricionista,
+  descripcion
+) => {
+  const { data } = await api.post(
+    "/solicitudes/revalorizacion",
+    {
+      id_destinatario: Number(idNutricionista),
+      descripcion: descripcion.trim(),
+    }
+  );
+
+  return data;
+};

@@ -8,6 +8,7 @@ import {
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { Badge } from "../../components/Badge";
+import { formatearFecha } from "../../utils/dateUtils"; 
 
 export const NutritionistBossHome = () => {
   const navigate = useNavigate();
@@ -179,7 +180,7 @@ export const NutritionistBossHome = () => {
 
                   <p className="mt-1 text-xs text-content-muted">
                     Creado el{" "}
-                    {menu.fecha_creacion || "fecha no disponible"}
+                    {formatearFecha(menu.fecha_creacion) || "fecha no disponible"}
                   </p>
                 </div>
 
