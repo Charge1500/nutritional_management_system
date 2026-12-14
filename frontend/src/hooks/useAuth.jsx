@@ -164,24 +164,6 @@ export const AuthProvider = ({ children }) => {
         }
     }, [startSession]);
 
-  // Activación de cuenta con POST /auth/activar
-  // El backend devuelve también el token y el usuario de la sesión
-
-  const firstTimeSetup = useCallback(async (id, newEmail, newPassword) => {
-    try {
-            const response = await api.post(
-                '/auth/activar',
-                {
-                    id_usuario: Number(id),
-                    email: String(newEmail).trim().toLowerCase(),
-                    contrasena: newPassword,
-                },
-            );
-            return startSession(response.data);
-        } catch (error) {
-            return getAuthError(error);
-        }
-    }, [startSession]);
 
   // acceso rápido por rol para desarrollo usando login del backend
   const loginAsRole = useCallback(async (rol) => {
@@ -208,8 +190,8 @@ export const AuthProvider = ({ children }) => {
 
   // Funciones compartidas con los componentes de la aplicación
   const value = useMemo(() => 
-    ({ user, login, logout, firstTimeSetup, loginAsRole }),
-    [user, login, logout, firstTimeSetup, loginAsRole],
+    ({ user, login, logout, loginAsRole }),
+    [user, login, logout, loginAsRole],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
