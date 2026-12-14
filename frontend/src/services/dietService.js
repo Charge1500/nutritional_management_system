@@ -82,3 +82,14 @@ export const obtenerPacientesDeDieta = async (idDieta) => {
 
   return respuesta.data;
 };
+
+// Obtiene el resumen de disponibilidad calórica de una dieta.
+// Incluye las calorías de los menús aprobados y la distribución
+// de alimentos según su nivel calórico.
+export const obtenerDisponibilidadCalorica = async (idDieta) => {
+  const respuesta = await api.get(
+    `/dietas/${idDieta}/disponibilidad-calorica`
+  );
+
+  return respuesta.data;
+};

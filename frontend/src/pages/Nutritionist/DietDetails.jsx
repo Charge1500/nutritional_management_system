@@ -3,14 +3,15 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 
 import { AssignNutritionistsModal } from "../../components/Head/AssignNutritionistsModal";
-import { DietNutritionists } from "../../components/Head/DietNutritionists";
+import { DietNutritionists } from "../../components/diets/DietNutritionists";
 
 import {
   obtenerDietaPorId,
   obtenerDietasAutorizadas,
   eliminarDieta,
   asignarNutricionistasADieta,
-  obtenerPacientesDeDieta
+  obtenerPacientesDeDieta,
+  obtenerDisponibilidadCalorica,
 } from "../../services/dietService";
 
 import { obtenerNutricionistas } from "../../services/userService";
@@ -26,6 +27,7 @@ import { useApiError } from "../../hooks/useApiError";
 import { ROLES } from "../../data/roles";
 import { formatearFecha } from "../../utils/dateUtils";
 import { DietPatients } from "../../components/diets/DietPatients";
+import { DietCaloricAvailability } from "../../components/diets/DietCaloricAvailability";
 
 export const DietDetails = () => {
   const { user } = useAuth();
@@ -57,6 +59,10 @@ export const DietDetails = () => {
   const [pacientes, setPacientes] = useState([]);
   const [cargandoPacientes, setCargandoPacientes] = useState(true);
 
+  // Disponibilidad calórica de los menús aprobados de la dieta.
+  const [disponibilidadCalorica, setDisponibilidadCalorica] = useState(null);
+  const [cargandoDisponibilidad, setCargandoDisponibilidad] = useState(false);
+
   // Manejo independiente de errores por operación.
   const {
     error: errorCarga,
@@ -86,6 +92,12 @@ export const DietDetails = () => {
     error: errorPacientes,
     manejarError: manejarErrorPacientes,
     limpiarErrores: limpiarErrorPacientes,
+  } = useApiError();
+
+  const {
+    error: errorDisponibilidad,
+    manejarError: manejarErrorDisponibilidad,
+    limpiarErrores: limpiarErrorDisponibilidad,
   } = useApiError();
 
   // Carga la dieta y, cuando corresponde, las dietas autorizadas.
@@ -173,6 +185,65 @@ export const DietDetails = () => {
     manejarErrorPacientes,
     limpiarErrorPacientes,
   ]);
+  // Comprueba si la dieta está autorizada para el nutricionista.
+  const dietaAutorizada = dietasAutorizadas.some(
+    (d) => Number(d.id_dieta) === Number(id)
+  );
+
+  const puedeVerDieta =
+    Boolean(dieta) &&
+    (
+      esJefe ||
+      (
+        esNutricionista &&
+        dieta.estado === "guardado" &&
+        dietaAutorizada
+      )
+    );
+
+  // Carga la disponibilidad calórica solo cuando el usuario puede ver la dieta.
+  useEffect(() => {
+    let componenteActivo = true;
+
+    const cargarDisponibilidad = async () => {
+      try {
+        setCargandoDisponibilidad(true);
+        limpiarErrorDisponibilidad();
+
+        const datos = await obtenerDisponibilidadCalorica(id);
+
+        if (componenteActivo) {
+          setDisponibilidadCalorica(datos);
+        }
+      } catch (err) {
+        if (!componenteActivo) return;
+
+        setDisponibilidadCalorica(null);
+        manejarErrorDisponibilidad(err);
+      } finally {
+        if (componenteActivo) {
+          setCargandoDisponibilidad(false);
+        }
+      }
+    };
+
+    if (id && puedeVerDieta) {
+      cargarDisponibilidad();
+    } else {
+      setDisponibilidadCalorica(null);
+      setCargandoDisponibilidad(false);
+    }
+
+    return () => {
+      componenteActivo = false;
+    };
+  }, [
+    id,
+    puedeVerDieta,
+    manejarErrorDisponibilidad,
+    limpiarErrorDisponibilidad,
+  ]);
+
   // Elimina la dieta y regresa al listado.
   const handleEliminar = async () => {
     try {
@@ -232,22 +303,6 @@ export const DietDetails = () => {
       setGuardandoAsignacion(false);
     }
   };
-
-  // Comprueba si la dieta está autorizada para el nutricionista.
-  const dietaAutorizada = dietasAutorizadas.some(
-    (d) => Number(d.id_dieta) === Number(id)
-  );
-
-  const puedeVerDieta =
-    Boolean(dieta) &&
-    (
-      esJefe ||
-      (
-        esNutricionista &&
-        dieta.estado === "guardado" &&
-        dietaAutorizada
-      )
-    );
 
     const puedeGestionar = esJefe &&
     !cargandoPacientes &&
@@ -455,6 +510,13 @@ export const DietDetails = () => {
         pacientes={pacientes}
         cargando={cargandoPacientes}
         error={errorPacientes?.mensaje || ""}
+      />
+
+      {/* Disponibilidad calórica de los menús aprobados. */}
+      <DietCaloricAvailability
+        disponibilidad={disponibilidadCalorica}
+        cargando={cargandoDisponibilidad}
+        error={errorDisponibilidad?.mensaje || ""}
       />
 
       {/* Grupos nutricionales. */}
