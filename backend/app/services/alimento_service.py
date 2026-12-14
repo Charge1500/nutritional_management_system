@@ -190,12 +190,25 @@ def update_food(
     return get_food(db, food_id)
 
 
-def delete_food(db: Connection, food_id: int) -> bool:
+def delete_food(db: Connection, food_id: int, user_id: int) -> bool:
     try:
+        food = db.execute(
+            text("SELECT id_creador FROM alimento WHERE id_alimento = :food_id FOR UPDATE"),
+            {"food_id": food_id},
+        ).first()
+        if food is None:
+            db.commit()
+            return False
+        if food.id_creador != user_id:
+            db.rollback()
+            raise sin_permiso()
+
         deleted = db.execute(
             text("DELETE FROM alimento WHERE id_alimento = :food_id RETURNING id_alimento"), {"food_id": food_id}
         ).first()
         db.commit()
+    except AppError:
+        raise
     except IntegrityError as error:
         db.rollback()
         if getattr(error.orig, "sqlstate", None) == "23503":  # foreign_key_violation: hay filas que lo usan

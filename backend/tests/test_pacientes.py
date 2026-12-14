@@ -40,11 +40,17 @@ def _active_patient(client, admin, name: str) -> dict:
     patient = _register(client, admin, name)
     email = f"{name.lower().replace(' ', '.')}@menus.local"
     r = client.post(
-        "/api/v1/auth/activar",
-        json={"id_usuario": patient["id_usuario"], "email": email, "contrasena": NEW_PASSWORD},
+        f"/api/v1/pacientes/{patient['id_usuario']}/activar",
+        json={"email": email, "contrasena": NEW_PASSWORD},
+        headers=admin,
     )
     assert r.status_code == 200, r.text
-    return {"id": patient["id_usuario"], "headers": {"Authorization": f"Bearer {r.json()['access_token']}"}}
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"identificador": email, "contrasena": NEW_PASSWORD},
+    )
+    assert login.status_code == 200, login.text
+    return {"id": patient["id_usuario"], "headers": {"Authorization": f"Bearer {login.json()['access_token']}"}}
 
 
 def _diet_ids(client, headers, patient_id: int) -> list[int]:
@@ -115,10 +121,11 @@ def test_pending_patient_cannot_login_until_activated(client, admin, clean_test_
     assert r.status_code == 403 and r.json()["codigo"] == "CUENTA_PENDIENTE"
 
     act = client.post(
-        "/api/v1/auth/activar",
-        json={"id_usuario": user["id_usuario"], "email": "test.pendiente@menus.local", "contrasena": NEW_PASSWORD},
+        f"/api/v1/pacientes/{user['id_usuario']}/activar",
+        json={"email": "test.pendiente@menus.local", "contrasena": NEW_PASSWORD},
+        headers=admin,
     )
-    assert act.status_code == 200 and act.json()["usuario"]["estado_cuenta"] == "activa"
+    assert act.status_code == 200 and act.json()["estado_cuenta"] == "activa"
     ok = client.post("/api/v1/auth/login", json={"identificador": "test.pendiente@menus.local", "contrasena": NEW_PASSWORD})
     assert ok.status_code == 200
 

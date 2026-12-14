@@ -34,8 +34,10 @@ import { NutritionalInfoForm } from '../pages/Nutritionist/ NutritionalForm';
 import { MenusAutomaticForm } from '../pages/Nutritionist/MenusAutomaticForm';
 import MenusManualForm from '../pages/Head/MenusManualForm';
 import { MenuEdit } from '../pages/Nutritionist/MenuEdit';
-
-
+import { AdminHome } from '../pages/Admin/AdminHome';
+import { AdminUsers } from '../pages/Admin/AdminUsers';
+import { AdminUserForm } from '../pages/Admin/AdminUserForm';
+import { AdminDuplicateFoods } from '../pages/Admin/AdminDuplicateFoods';
 
 // Componente temporal: cada *compañero* lo sustituye por su página real
 const Placeholder = ({ title }) => (
@@ -102,9 +104,10 @@ export function AppRoutes() {
           </Route>
           {/*Rutas exclusivas para Admin*/}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
-            <Route path="/admin" element={<Placeholder title="Dashboard Admin" />} />
-            <Route path="/admin/usuarios" element={<Placeholder title="Gestión de Usuarios" />} />
-            <Route path="/admin/alimentos" element={<Placeholder title="Auditoría de Alimentos" />} />
+          <Route path="/admin" element={<AdminHome />} />
+          <Route path="/admin/usuarios" element={<AdminUsers />} />
+            <Route path="/admin/usuarios/nuevo" element={<AdminUserForm />} />
+           <Route path="/admin/alimentos" element={<AdminDuplicateFoods />} />
             <Route path="/admin/solicitudes" element={<Placeholder title="Auditoría de Solicitudes" />} />
           </Route>
 

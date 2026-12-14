@@ -12,9 +12,9 @@ export const NAV_LINKS_BY_ROLE = Object.freeze({
   [ROLES.NUTRICIONISTA]: [
     { name: 'Dashboard', path: '/nutricionista' },
     { name: 'Menús', path: '/nutricionista/menus' },
-    { name: 'Nuevo menú', path: '/nutricionista/menus/nuevo' },//automatico
+
     { name: 'Alimentos', path: '/nutricionista/alimentos' },
-    { name: 'Nuevo alimento', path: '/nutricionista/alimentos/nuevo' },
+   
     { name: 'Reportes', path: '/reportes' },
     { name: 'Valoraciones', path: '/nutricionista/valoraciones' },
     { name: 'Solicitudes', path: '/nutricionista/solicitudes' },
@@ -24,10 +24,10 @@ export const NAV_LINKS_BY_ROLE = Object.freeze({
 
     //Funciones operativas de nutricionista(que el jefe también ejerce)
     { name: 'Menús', path: '/nutricionista/menus' },
-    { name: 'Nuevo menú', path: '/nutricionista/menus/nuevo' },
-       { name: 'Nuevo menú manual', path: '/jefe/menus/nuevo/manual' },
+  
+  
     { name: 'Alimentos', path: '/nutricionista/alimentos' },
-    { name: 'Nuevo alimento', path: '/nutricionista/alimentos/nuevo' },
+ 
     { name: 'Valoraciones', path: '/nutricionista/valoraciones' },
     { name: 'Solicitudes', path: '/nutricionista/solicitudes' },
 

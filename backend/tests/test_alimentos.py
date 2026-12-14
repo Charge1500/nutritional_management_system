@@ -209,27 +209,46 @@ def test_update_compound_replaces_ingredients(client, creador_alimento5, clean_t
 
 
 # -------------------------------------------------------------- eliminación
-def test_delete_unused_food(client, admin, creador_alimento5, clean_test_foods):
+def test_delete_unused_food(client, creador_alimento5, clean_test_foods):
     food = _create(client, creador_alimento5, "TEST borrar")
-    assert client.delete(f"/api/v1/alimentos/{food['id_alimento']}", headers=admin).status_code == 204
-    assert client.get(f"/api/v1/alimentos/{food['id_alimento']}", headers=admin).status_code == 404
+    assert client.delete(f"/api/v1/alimentos/{food['id_alimento']}", headers=creador_alimento5).status_code == 204
+    assert client.get(f"/api/v1/alimentos/{food['id_alimento']}", headers=creador_alimento5).status_code == 404
 
 
 def test_delete_food_in_use_is_rejected(client, admin):
     with engine.connect() as c:
-        used_id = c.execute(text("SELECT id_alimento FROM menu_alimento LIMIT 1")).scalar_one()
-    r = client.delete(f"/api/v1/alimentos/{used_id}", headers=admin)
+        used_food = c.execute(
+            text(
+                """
+                SELECT a.id_alimento, u.email
+                FROM menu_alimento ma
+                JOIN alimento a ON a.id_alimento = ma.id_alimento
+                JOIN usuario u ON u.id_usuario = a.id_creador
+                LIMIT 1
+                """
+            )
+        ).one()
+    used_id, owner_email = used_food
+    owner = _login(client, owner_email)
+    r = client.delete(f"/api/v1/alimentos/{used_id}", headers=owner)
     assert r.status_code == 409 and r.json()["codigo"] == "ALIMENTO_EN_USO"
-    assert client.get(f"/api/v1/alimentos/{used_id}", headers=admin).status_code == 200
+    assert client.get(f"/api/v1/alimentos/{used_id}", headers=owner).status_code == 200
 
 
-def test_delete_missing_food(client, admin):
-    assert client.delete("/api/v1/alimentos/99999", headers=admin).status_code == 404
+def test_delete_missing_food(client, creador_alimento5):
+    assert client.delete("/api/v1/alimentos/99999", headers=creador_alimento5).status_code == 404
 
 
-def test_delete_only_admin(client, creador_alimento5, jefe):
-    assert client.delete("/api/v1/alimentos/99999", headers=creador_alimento5).status_code == 403
-    assert client.delete("/api/v1/alimentos/99999", headers=jefe).status_code == 403
+def test_delete_food_requires_creator(client, creador_alimento5, otro_nutricionista, clean_test_foods):
+    food = _create(client, creador_alimento5, "TEST solo creador")
+    path = f"/api/v1/alimentos/{food['id_alimento']}"
+    assert client.delete(path, headers=otro_nutricionista).status_code == 403
+    assert client.get(path, headers=creador_alimento5).status_code == 200
+    assert client.delete(path, headers=creador_alimento5).status_code == 204
+
+
+def test_delete_food_is_not_admin_only(client, admin):
+    assert client.delete("/api/v1/alimentos/99999", headers=admin).status_code == 403
 
 
 # --------------------------------------------------------------- duplicados
