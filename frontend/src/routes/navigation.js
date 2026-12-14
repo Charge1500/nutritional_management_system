@@ -40,6 +40,7 @@ export const NAV_LINKS_BY_ROLE = Object.freeze({
   [ROLES.ADMIN]: [
     { name: 'Dashboard', path: '/admin' },
     { name: 'Usuarios', path: '/admin/usuarios' },
+    { name: 'Activación de cuentas', path: '/admin/usuarios/pendientes' },
     { name: 'Duplicados de alimentos', path: '/admin/alimentos' },
     { name: 'Reportes', path: '/reportes' },
     { name: 'Solicitudes', path: '/admin/solicitudes' },
