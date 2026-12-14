@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
+import { useApiError } from "../../hooks/useApiError";
 
 import {
   obtenerResumenPaciente,
@@ -10,6 +11,7 @@ import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { MenuCard } from "../../components/patient/MenuCard";
 import { Table } from "../../components/Table";
+import ApiError from "../../components/ApiError";
 
 import { formatearFecha } from "../../utils/dateUtils";
 
@@ -66,8 +68,14 @@ export const PatientHome = () => {
   });
 
   const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState("");
   const [intentoCarga, setIntentoCarga] = useState(0);
+
+  // Manejo centralizado de errores de la API.
+  const {
+    error,
+    manejarError,
+    limpiarErrores,
+  } = useApiError();
 
   // Obtiene los datos reales del paciente autenticado.
   useEffect(() => {
@@ -78,7 +86,7 @@ export const PatientHome = () => {
     const cargarResumen = async () => {
       try {
         setCargando(true);
-        setError("");
+        limpiarErrores();
         setResumen({ ...RESUMEN_INICIAL });
 
         const datos = await obtenerResumenPaciente(
@@ -88,12 +96,9 @@ export const PatientHome = () => {
         if (activo) {
           setResumen(datos);
         }
-      } catch (error) {
+      } catch (err) {
         if (activo) {
-          setError(
-            error.response?.data?.mensaje ||
-              "No se pudo cargar la información del paciente."
-          );
+          manejarError(err);
         }
       } finally {
         if (activo) {
@@ -107,8 +112,14 @@ export const PatientHome = () => {
     return () => {
       activo = false;
     };
-  }, [idPaciente, intentoCarga]);
+  }, [
+    idPaciente,
+    intentoCarga,
+    manejarError,
+    limpiarErrores,
+  ]);
 
+  // Permite actualizar los datos o reintentar una carga.
   const actualizarResumen = () => {
     setIntentoCarga((anterior) => anterior + 1);
   };
@@ -147,6 +158,7 @@ export const PatientHome = () => {
 
   return (
     <section className="mx-auto max-w-7xl space-y-8">
+
       {/* Cabecera */}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -191,23 +203,11 @@ export const PatientHome = () => {
           </p>
         </Card>
       ) : error ? (
-        /* Estado de error */
-        <Card className="space-y-4 py-10 text-center">
-          <h2 className="font-semibold text-content">
-            No se pudo cargar el dashboard
-          </h2>
-
-          <p role="alert" className="text-sm text-red-600">
-            {error}
-          </p>
-
-          <Button
-            variant="outline"
-            onClick={actualizarResumen}
-          >
-            Reintentar
-          </Button>
-        </Card>
+        /* Manejo centralizado de errores */
+        <ApiError
+          mensaje={error.mensaje}
+          onRetry={actualizarResumen}
+        />
       ) : (
         <>
           {/* Resumen numérico */}
@@ -387,8 +387,7 @@ export const PatientHome = () => {
                     </td>
 
                     <td className="whitespace-nowrap px-6 py-4 text-content">
-                      {valoracion.tipo ===
-                      "revalorizacion"
+                      {valoracion.tipo === "revalorizacion"
                         ? "Revalorización"
                         : "Ordinaria"}
                     </td>
