@@ -89,6 +89,27 @@ def test_get_missing_diet(client, paciente):
     assert r.status_code == 404 and r.json()["codigo"] == "NO_ENCONTRADO"
 
 
+def test_list_active_patients_enrolled_in_diet(client, elena):
+    response = client.get("/api/v1/dietas/1/pacientes", headers=elena)
+    assert response.status_code == 200, response.text
+    assert all(
+        patient["rol"] == "paciente" and patient["estado_cuenta"] == "activa"
+        for patient in response.json()
+    )
+
+
+def test_list_diet_patients_checks_attendance_and_existence(client, paciente):
+    forbidden = client.get("/api/v1/dietas/1/pacientes", headers=paciente)
+    missing = client.get("/api/v1/dietas/99999/pacientes", headers=paciente)
+    assert forbidden.status_code == 403
+    assert missing.status_code == 403
+
+
+def test_list_diet_patients_missing_diet_for_nutritionist(client, elena):
+    response = client.get("/api/v1/dietas/99999/pacientes", headers=elena)
+    assert response.status_code == 404 and response.json()["codigo"] == "NO_ENCONTRADO"
+
+
 # ----------------------------------------------------------------- creación
 def test_create_diet_only_boss(client, paciente, elena):
     assert client.post("/api/v1/dietas", json=_body("TEST x"), headers=paciente).status_code == 403

@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, ValidationInfo, field_validator
+from pydantic import BaseModel, Field, StringConstraints, ValidationInfo, field_validator, model_validator
 
 from app.schemas.auth import EMAIL_PATTERN
 
@@ -36,6 +36,25 @@ class StaffUserIn(BaseModel):
         if role == "admin" and value:
             raise ValueError("Un administrador no tiene especialidad.")
         return value
+
+
+class UserUpdateIn(BaseModel):
+    nombre: Name | None = None
+    email: str | None = Field(default=None, pattern=EMAIL_PATTERN, max_length=150)
+    especialidad: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)] | None = None
+    edad: int | None = Field(default=None, ge=0, le=120)
+    sala: Room | None = None
+
+    @model_validator(mode="after")
+    def require_update_fields(self):
+        if not self.model_dump(exclude_none=True):
+            raise ValueError("Indique al menos un campo para actualizar.")
+        return self
+
+
+class ActivatePatientIn(BaseModel):
+    email: str | None = Field(default=None, pattern=EMAIL_PATTERN, max_length=150)
+    contrasena: str = Field(min_length=6, max_length=72)
 
 
 class EnrollmentIn(BaseModel):

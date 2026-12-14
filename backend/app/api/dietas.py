@@ -5,6 +5,7 @@ from app.core.deps import get_current_user, require_role
 from app.core.errors import AppError
 from app.core.postgres import get_db
 from app.schemas.catalogo import CatalogStatus, DietDetailOut, DietIn, DietNutritionists, DietOut
+from app.schemas.auth import UsuarioOut
 from app.services import dieta_service
 
 router = APIRouter(prefix="/dietas", tags=["Dietas"])
@@ -33,6 +34,15 @@ def get_diet(diet_id: int, db: Connection = Depends(get_db), user: dict = Depend
     if diet is None:
         raise AppError(404, "NO_ENCONTRADO", "La dieta no existe.")
     return diet
+
+
+@router.get("/{diet_id}/pacientes", response_model=list[UsuarioOut])
+def get_diet_patients(
+    diet_id: int,
+    db: Connection = Depends(get_db),
+    user: dict = Depends(require_role("nutricionista")),
+):
+    return dieta_service.get_diet_patients(db, diet_id, user["id_usuario"])
 
 
 @router.post("", response_model=DietDetailOut, status_code=201)
