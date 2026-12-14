@@ -103,7 +103,7 @@ const getAuthError = (error) => {
 /// <summary>
 /// Provee el contexto de autenticación a la aplicación.
 /// Persiste la sesión en localStorage (JWT + usuario saneado) y expone
-/// login, logout y loginAsRole como funciones estables.
+/// login y logout como funciones estables.
 /// </summary>
 /// <param name="children">Árbol de componentes que consumen el contexto.</param>
 export const AuthProvider = ({ children }) => {
@@ -218,7 +218,7 @@ export const AuthProvider = ({ children }) => {
 /// Hook de acceso al contexto de autenticación. Falla explícitamente si se
 /// usa fuera de AuthProvider, para detectar errores de composición temprano.
 /// </summary>
-/// <returns>Contexto { user, login, logout, loginAsRole }.</returns>
+/// <returns>Contexto { user, login, logout}.</returns>
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
