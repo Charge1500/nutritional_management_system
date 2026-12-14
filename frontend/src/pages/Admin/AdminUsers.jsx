@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { obtenerUsuarios } from "../../services/userService";
-
-import { useNavigate } from "react-router-dom";
 
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
@@ -10,6 +9,11 @@ import { Input } from "../../components/Input";
 import { Select } from "../../components/Select";
 import { Table } from "../../components/Table";
 import { Badge } from "../../components/Badge";
+import ApiError from "../../components/ApiError";
+
+import { useApiError } from "../../hooks/useApiError";
+import { useSortableData } from "../../hooks/useSortableData";
+import { exportTableToPdf } from "../../utils/exportToPdf";
 
 const NOMBRES_ROLES = {
   paciente: "Paciente",
@@ -32,19 +36,82 @@ const OPCIONES_ESTADOS = [
   { value: "pendiente", label: "Pendientes" },
 ];
 
+// Obtiene el texto correspondiente al estado de cuenta.
+const obtenerEstadoCuenta = (usuario) => {
+  if (usuario.rol !== "paciente") {
+    return "No aplica";
+  }
+
+  if (usuario.estado_cuenta === "activa") {
+    return "Activa";
+  }
+
+  if (usuario.estado_cuenta === "pendiente") {
+    return "Pendiente";
+  }
+
+  return "Sin información";
+};
+
+// Columnas compartidas por el listado y la exportación.
 const COLUMNAS = [
-  { campo: "id_usuario", titulo: "ID" },
-  { campo: "nombre", titulo: "Nombre" },
-  { campo: "email", titulo: "Correo electrónico" },
-  { campo: "rol", titulo: "Rol" },
-  { campo: "especialidad", titulo: "Especialidad" },
-  { campo: "edad", titulo: "Edad" },
-  { campo: "sala", titulo: "Sala" },
-  { campo: "estado_cuenta", titulo: "Estado" },
+  {
+    key: "id_usuario",
+    label: "ID",
+    getText: (usuario) => String(usuario.id_usuario),
+    sortValue: (usuario) => Number(usuario.id_usuario),
+  },
+  {
+    key: "nombre",
+    label: "Nombre",
+    getText: (usuario) => usuario.nombre || "—",
+    sortValue: (usuario) => usuario.nombre,
+  },
+  {
+    key: "email",
+    label: "Correo electrónico",
+    getText: (usuario) => usuario.email || "—",
+    sortValue: (usuario) => usuario.email,
+  },
+  {
+    key: "rol",
+    label: "Rol",
+    getText: (usuario) =>
+      NOMBRES_ROLES[usuario.rol] ||
+      usuario.rol ||
+      "—",
+  },
+  {
+    key: "especialidad",
+    label: "Especialidad",
+    getText: (usuario) => usuario.especialidad || "—",
+    sortValue: (usuario) => usuario.especialidad,
+  },
+  {
+    key: "edad",
+    label: "Edad",
+    getText: (usuario) =>
+      usuario.edad == null ? "—" : String(usuario.edad),
+    sortValue: (usuario) => usuario.edad,
+  },
+  {
+    key: "sala",
+    label: "Sala",
+    getText: (usuario) => usuario.sala || "—",
+    sortValue: (usuario) => usuario.sala,
+  },
+  {
+    key: "estado_cuenta",
+    label: "Estado",
+    getText: obtenerEstadoCuenta,
+    sortValue: (usuario) =>
+      usuario.rol === "paciente"
+        ? usuario.estado_cuenta
+        : null,
+  },
 ];
 
-// Normaliza el texto para facilitar búsquedas
-// independientemente de mayúsculas y tildes.
+// Normaliza el texto para facilitar las búsquedas.
 const normalizarTexto = (valor) =>
   String(valor ?? "")
     .normalize("NFD")
@@ -52,16 +119,7 @@ const normalizarTexto = (valor) =>
     .toLowerCase()
     .trim();
 
-// Obtiene el valor mostrado para ordenar una columna.
-const obtenerValorOrden = (usuario, campo) => {
-  if (campo === "rol") {
-    return NOMBRES_ROLES[usuario.rol] || usuario.rol;
-  }
-
-  return usuario[campo];
-};
-
-// Representa el estado de cuenta de los pacientes.
+// Representación visual del estado de cuenta.
 const EstadoCuenta = ({ usuario }) => {
   if (usuario.rol !== "paciente") {
     return (
@@ -73,7 +131,7 @@ const EstadoCuenta = ({ usuario }) => {
 
   if (usuario.estado_cuenta === "activa") {
     return (
-      <span className="inline-flex items-center rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-status-approved">
+      <span className="inline-flex items-center rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700">
         Activa
       </span>
     );
@@ -91,45 +149,52 @@ const EstadoCuenta = ({ usuario }) => {
 };
 
 export const AdminUsers = () => {
-   const navigate = useNavigate();
+  const navigate = useNavigate();
+
   const [usuarios, setUsuarios] = useState([]);
 
   const [busqueda, setBusqueda] = useState("");
   const [rol, setRol] = useState("todos");
   const [estado, setEstado] = useState("todos");
 
-  const [orden, setOrden] = useState({
-    campo: "nombre",
-    direccion: "asc",
-  });
-
   const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState("");
   const [intentoCarga, setIntentoCarga] = useState(0);
 
-  // Carga los usuarios registrados en el backend.
+  const [errorExportacion, setErrorExportacion] =
+    useState("");
+
+  const {
+    error,
+    manejarError,
+    limpiarErrores,
+  } = useApiError();
+
+  // Consulta los usuarios mediante el backend real.
   useEffect(() => {
-    let cancelado = false;
+    let activo = true;
 
     const cargarUsuarios = async () => {
-      try {
-        setCargando(true);
-        setError("");
+      setCargando(true);
+      limpiarErrores();
 
+      try {
         const datos = await obtenerUsuarios();
 
-        if (!cancelado) {
+        if (!Array.isArray(datos)) {
+          throw new Error(
+            "La respuesta del listado de usuarios no es válida."
+          );
+        }
+
+        if (activo) {
           setUsuarios(datos);
         }
       } catch (error) {
-        if (!cancelado) {
-          setError(
-            error.response?.data?.mensaje ||
-              "No se pudieron cargar los usuarios."
-          );
+        if (activo) {
+          manejarError(error);
         }
       } finally {
-        if (!cancelado) {
+        if (activo) {
           setCargando(false);
         }
       }
@@ -138,152 +203,268 @@ export const AdminUsers = () => {
     cargarUsuarios();
 
     return () => {
-      cancelado = true;
+      activo = false;
     };
-  }, [intentoCarga]);
+  }, [
+    intentoCarga,
+    limpiarErrores,
+    manejarError,
+  ]);
 
-  // Filtra y ordena los usuarios sin modificar
-  // el listado original obtenido del backend.
-  const usuariosVisibles = useMemo(() => {
+  // Aplica los filtros sin modificar los datos originales.
+  const usuariosFiltrados = useMemo(() => {
     const termino = normalizarTexto(busqueda);
 
-    const resultado = usuarios.filter((usuario) => {
-      const coincideBusqueda =
-        !termino ||
-        [
-          usuario.id_usuario,
-          usuario.nombre,
-          usuario.email,
-        ].some((valor) =>
-          normalizarTexto(valor).includes(termino)
+    return usuarios
+      .filter((usuario) => {
+        const coincideBusqueda =
+          !termino ||
+          [
+            usuario.id_usuario,
+            usuario.nombre,
+            usuario.email,
+          ].some((valor) =>
+            normalizarTexto(valor).includes(termino)
+          );
+
+        const coincideRol =
+          rol === "todos" || usuario.rol === rol;
+
+        const coincideEstado =
+          estado === "todos" ||
+          usuario.estado_cuenta === estado;
+
+        return (
+          coincideBusqueda &&
+          coincideRol &&
+          coincideEstado
         );
-
-      const coincideRol =
-        rol === "todos" || usuario.rol === rol;
-
-      const coincideEstado =
-        estado === "todos" ||
-        usuario.estado_cuenta === estado;
-
-      return (
-        coincideBusqueda &&
-        coincideRol &&
-        coincideEstado
-      );
-    });
-
-    return resultado.sort((a, b) => {
-      const valorA = obtenerValorOrden(a, orden.campo);
-      const valorB = obtenerValorOrden(b, orden.campo);
-
-      // Los valores ausentes se mantienen al final.
-      if (valorA == null && valorB == null) return 0;
-      if (valorA == null) return 1;
-      if (valorB == null) return -1;
-
-      let comparacion;
-
-      if (
-        orden.campo === "id_usuario" ||
-        orden.campo === "edad"
-      ) {
-        comparacion = Number(valorA) - Number(valorB);
-      } else {
-        comparacion = String(valorA).localeCompare(
-          String(valorB),
+      })
+      .sort((a, b) =>
+        String(a.nombre ?? "").localeCompare(
+          String(b.nombre ?? ""),
           "es",
           {
             sensitivity: "base",
             numeric: true,
           }
-        );
-      }
+        )
+      );
+  }, [usuarios, busqueda, rol, estado]);
 
-      return orden.direccion === "asc"
-        ? comparacion
-        : -comparacion;
-    });
-  }, [usuarios, busqueda, rol, estado, orden]);
+  // Ordenamiento reutilizado del resto del proyecto.
+  const {
+    sortedRows,
+    sortConfig,
+    requestSort,
+  } = useSortableData(
+    usuariosFiltrados,
+    COLUMNAS
+  );
 
-  // Alterna el sentido del ordenamiento.
-  const cambiarOrden = (campo) => {
-    setOrden((anterior) => ({
-      campo,
-      direccion:
-        anterior.campo === campo &&
-        anterior.direccion === "asc"
-          ? "desc"
-          : "asc",
-    }));
-  };
+  // Estadísticas del listado general.
+  const estadisticas = useMemo(() => {
+    const pacientes = usuarios.filter(
+      (usuario) => usuario.rol === "paciente"
+    );
+
+    return {
+      total: usuarios.length,
+
+      pacientes: pacientes.length,
+
+      nutricionistas: usuarios.filter(
+        (usuario) =>
+          usuario.rol === "nutricionista" ||
+          usuario.rol === "jefe"
+      ).length,
+
+      pendientes: pacientes.filter(
+        (usuario) =>
+          usuario.estado_cuenta === "pendiente"
+      ).length,
+    };
+  }, [usuarios]);
 
   const limpiarFiltros = () => {
     setBusqueda("");
     setRol("todos");
     setEstado("todos");
+    setErrorExportacion("");
   };
 
-  const encabezados = COLUMNAS.map((columna) => {
-    const seleccionado = orden.campo === columna.campo;
+  const actualizarListado = () => {
+    setErrorExportacion("");
+    setCargando(true);
+    setIntentoCarga((valor) => valor + 1);
+  };
 
-    return (
-      <button
-        type="button"
-        onClick={() => cambiarOrden(columna.campo)}
-        className="flex items-center gap-2 whitespace-nowrap text-left hover:text-health-700"
-        aria-label={`Ordenar por ${columna.titulo}`}
-      >
-        {columna.titulo}
-
-        <span
-          aria-hidden="true"
-          className={
-            seleccionado
-              ? "text-health-700"
-              : "text-gray-400"
-          }
-        >
-          {seleccionado
-            ? orden.direccion === "asc"
-              ? "↑"
-              : "↓"
-            : "↕"}
-        </span>
-      </button>
+  // Navega al formulario en modo edición.
+  const editarUsuario = (usuario) => {
+    navigate(
+      `/admin/usuarios/${usuario.id_usuario}/editar`
     );
-  });
+  };
+
+  // Exporta exclusivamente los usuarios visibles.
+  const exportarPdf = () => {
+    if (
+      cargando ||
+      error ||
+      sortedRows.length === 0
+    ) {
+      return;
+    }
+
+    setErrorExportacion("");
+
+    try {
+      const filtroRol =
+        OPCIONES_ROLES.find(
+          (opcion) => opcion.value === rol
+        )?.label || "Todos los roles";
+
+      const filtroEstado =
+        OPCIONES_ESTADOS.find(
+          (opcion) => opcion.value === estado
+        )?.label || "Todos los estados";
+
+      exportTableToPdf({
+        title: "Listado de usuarios",
+        subtitle:
+          `${sortedRows.length} usuarios | ` +
+          `${filtroRol} | ${filtroEstado}`,
+        columns: COLUMNAS,
+        rows: sortedRows,
+        fileName: "listado-usuarios",
+      });
+    } catch {
+      setErrorExportacion(
+        "No se pudo generar el documento PDF."
+      );
+    }
+  };
+
+  // Encabezados ordenables, excluyendo las acciones.
+  const encabezados = [
+    ...COLUMNAS.map((columna) => {
+      const seleccionado =
+        sortConfig.key === columna.key;
+
+      return (
+        <button
+          key={columna.key}
+          type="button"
+          onClick={() => requestSort(columna.key)}
+          className="flex items-center gap-2 whitespace-nowrap text-left hover:text-health-700"
+          aria-label={`Ordenar por ${columna.label}`}
+        >
+          {columna.label}
+
+          <span
+            aria-hidden="true"
+            className={
+              seleccionado
+                ? "text-health-700"
+                : "text-gray-400"
+            }
+          >
+            {seleccionado
+              ? sortConfig.direction === "asc"
+                ? "↑"
+                : "↓"
+              : "↕"}
+          </span>
+        </button>
+      );
+    }),
+    "Acciones",
+  ];
 
   return (
     <section className="space-y-6">
- {/* Encabezado */}
-<header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-  <div>
-    <h1 className="text-2xl font-bold text-health-700">
-      Usuarios
-    </h1>
+      {/* Encabezado */}
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-health-700">
+            Usuarios
+          </h1>
 
-    <p className="mt-1 text-sm text-content-muted">
-      Consulta las cuentas registradas en el
-      sistema nutricional.
-    </p>
-  </div>
+          <p className="mt-1 text-sm text-content-muted">
+            Consulta y gestiona las cuentas registradas
+            en el sistema nutricional.
+          </p>
+        </div>
 
-<div className="flex flex-wrap gap-3">
-  <Button
-    variant="outline"
-    onClick={() => navigate("/admin/usuarios/pendientes")}
-  >
-    Activar cuentas pendientes
-  </Button>
+        <div className="flex flex-wrap gap-3">
+          <Button
+            variant="outline"
+            onClick={() =>
+              navigate("/admin/usuarios/pendientes")
+            }
+          >
+            Activar cuentas pendientes
+          </Button>
 
-  <Button
-    variant="health"
-    onClick={() => navigate("/admin/usuarios/nuevo")}
-  >
-    + Registrar usuario
-  </Button>
-</div>
-</header>
+          <Button
+            variant="health"
+            onClick={() =>
+              navigate("/admin/usuarios/nuevo")
+            }
+          >
+            + Registrar usuario
+          </Button>
+        </div>
+      </header>
+
+      {/* Estadísticas */}
+      {!cargando && !error && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Card className="space-y-2">
+            <p className="text-sm text-content-muted">
+              Usuarios registrados
+            </p>
+
+            <p className="text-3xl font-bold text-health-700">
+              {estadisticas.total}
+            </p>
+          </Card>
+
+          <Card className="space-y-2">
+            <p className="text-sm text-content-muted">
+              Pacientes
+            </p>
+
+            <p className="text-3xl font-bold text-health-700">
+              {estadisticas.pacientes}
+            </p>
+          </Card>
+
+          <Card className="space-y-2">
+            <p className="text-sm text-content-muted">
+              Personal de nutrición
+            </p>
+
+            <p className="text-3xl font-bold text-health-700">
+              {estadisticas.nutricionistas}
+            </p>
+
+            <p className="text-xs text-content-muted">
+              Nutricionistas y jefe de nutrición
+            </p>
+          </Card>
+
+          <Card className="space-y-2">
+            <p className="text-sm text-content-muted">
+              Cuentas pendientes
+            </p>
+
+            <p className="text-3xl font-bold text-amber-600">
+              {estadisticas.pendientes}
+            </p>
+          </Card>
+        </div>
+      )}
 
       {/* Filtros */}
       <Card className="space-y-4">
@@ -323,12 +504,20 @@ export const AdminUsers = () => {
           />
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-3">
           <Button
             variant="outline"
             onClick={limpiarFiltros}
           >
             Limpiar filtros
+          </Button>
+
+          <Button
+            variant="outline"
+            disabled={cargando}
+            onClick={actualizarListado}
+          >
+            Actualizar listado
           </Button>
         </div>
       </Card>
@@ -341,7 +530,7 @@ export const AdminUsers = () => {
           </p>
 
           <p className="text-2xl font-bold text-health-700">
-            {usuariosVisibles.length}
+            {sortedRows.length}
           </p>
 
           <p className="text-xs text-content-muted">
@@ -352,9 +541,27 @@ export const AdminUsers = () => {
 
       {/* Listado de usuarios */}
       <div className="space-y-4">
-        <h2 className="text-lg font-semibold text-content">
-          Listado de usuarios
-        </h2>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-lg font-semibold text-content">
+            Listado de usuarios
+          </h2>
+
+          <Button
+            variant="outline"
+            onClick={exportarPdf}
+            disabled={
+              cargando ||
+              Boolean(error) ||
+              sortedRows.length === 0
+            }
+          >
+            Exportar PDF
+          </Button>
+        </div>
+
+        {errorExportacion && (
+          <ApiError mensaje={errorExportacion} />
+        )}
 
         {cargando ? (
           <Card className="p-8 text-center">
@@ -363,21 +570,11 @@ export const AdminUsers = () => {
             </p>
           </Card>
         ) : error ? (
-          <Card className="space-y-4 p-8 text-center">
-            <p className="text-red-500">
-              {error}
-            </p>
-
-            <Button
-              variant="outline"
-              onClick={() =>
-                setIntentoCarga((valor) => valor + 1)
-              }
-            >
-              Reintentar
-            </Button>
-          </Card>
-        ) : usuariosVisibles.length === 0 ? (
+          <ApiError
+            mensaje={error.mensaje}
+            onRetry={actualizarListado}
+          />
+        ) : sortedRows.length === 0 ? (
           <Card className="space-y-3 p-8 text-center">
             <h3 className="font-semibold text-content">
               No se encontraron usuarios
@@ -396,7 +593,7 @@ export const AdminUsers = () => {
           </Card>
         ) : (
           <Table headers={encabezados}>
-            {usuariosVisibles.map((usuario) => (
+            {sortedRows.map((usuario) => (
               <tr
                 key={usuario.id_usuario}
                 className="transition-colors hover:bg-gray-50"
@@ -432,6 +629,16 @@ export const AdminUsers = () => {
 
                 <td className="whitespace-nowrap px-6 py-4">
                   <EstadoCuenta usuario={usuario} />
+                </td>
+
+                <td className="whitespace-nowrap px-6 py-4">
+                  <Button
+                    variant="outline"
+                    onClick={() => editarUsuario(usuario)}
+                    aria-label={`Editar usuario ${usuario.nombre}`}
+                  >
+                    Editar
+                  </Button>
                 </td>
               </tr>
             ))}

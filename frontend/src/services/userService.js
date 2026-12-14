@@ -1,12 +1,14 @@
 import { api } from "./api";
 
-// Busca un usuario por su identificador.
+// Busca un usuario por su identificador en el listado general.
+// El backend no dispone de un endpoint GET individual.
 export const obtenerUsuarioPorId = async (idUsuario) => {
-  const { data } = await api.get(
-    `/usuarios/${idUsuario}`
-  );
+  const usuarios = await obtenerUsuarios();
 
-  return data;
+  return usuarios.find(
+    (usuario) =>
+      String(usuario.id_usuario) === String(idUsuario)
+  ) ?? null;
 };
 
 // Obtiene los nutricionistas y el jefe registrados.
@@ -36,6 +38,21 @@ export const crearUsuario = async (usuario) => {
   return data;
 };
 
+// Actualiza los datos de un usuario existente.
+// El rol, la contraseña y el estado de cuenta
+// no se modifican mediante esta operación.
+export const actualizarUsuario = async (
+  idUsuario,
+  datosUsuario
+) => {
+  const { data } = await api.put(
+    `/usuarios/${idUsuario}`,
+    datosUsuario
+  );
+
+  return data;
+};
+
 // Obtiene los pacientes registrados.
 export const obtenerPacientes = async (filtros = {}) => {
   const { data } = await api.get("/pacientes", {
@@ -46,7 +63,6 @@ export const obtenerPacientes = async (filtros = {}) => {
 };
 
 // Obtiene los pacientes pendientes de activación.
-// Consulta administrativa definida en el contrato.
 export const obtenerPacientesPendientes = async () => {
   return obtenerUsuarios({
     rol: "paciente",
