@@ -108,6 +108,7 @@ export function AppRoutes() {
           <Route path="/admin" element={<AdminHome />} />
           <Route path="/admin/usuarios" element={<AdminUsers />} />
             <Route path="/admin/usuarios/nuevo" element={<AdminUserForm />} />
+            <Route path="/admin/usuarios/:id/editar" element={<AdminUserForm />} />
               <Route path="/admin/usuarios/pendientes" element={<AdminPendingAccounts />} />
            <Route path="/admin/alimentos" element={<AdminDuplicateFoods />} />
             <Route path="/admin/solicitudes" element={<Placeholder title="Auditoría de Solicitudes" />} />
