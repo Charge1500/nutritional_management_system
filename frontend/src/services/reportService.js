@@ -1060,62 +1060,85 @@ export async function getRevaluationVsRoomAverage() {
 
 export const DEFAULT_MOST_USED_LIMIT = 10;
 
-const ONLY_APPROVED_MENUS_R2 = true;
+export async function getMostUsedFoodsByDiet(
+  dietId,
+  limit = DEFAULT_MOST_USED_LIMIT,
+  filters = {}
+) {
+  const numericDietId = toPositiveIntegerId(
+    dietId,
+    'Identificador de dieta'
+  );
 
-export async function getMostUsedFoodsByDiet(dietId, limit = DEFAULT_MOST_USED_LIMIT) {
-  assertValidId(dietId, 'Identificador de dieta');
-  const numericDietId = Number(dietId);
+  const numericLimit = Number(limit);
 
-  const approvedMenus = menus.filter((m) => {
-    if (Number(m.id_dieta) !== numericDietId) return false;
-    const estado = m.estado ?? m.estado_menu;
-    return !ONLY_APPROVED_MENUS_R2 || estado === 'aprobado';
-  });
-
-  if (approvedMenus.length === 0) {
-    return simulateRequest([]);
+  if (
+    !Number.isInteger(numericLimit) ||
+    numericLimit < 1 ||
+    numericLimit > 100
+  ) {
+    throw new Error(
+      'El límite debe ser un número entero entre 1 y 100.'
+    );
   }
 
-  const approvedMenuIds = new Set(approvedMenus.map((m) => m.id_menu));
+  const params = {
+    id_dieta: numericDietId,
+    limite: numericLimit,
+  };
 
-  const countByFood = new Map();
-  for (const item of contenidoMenuAlimento) {
-    if (!approvedMenuIds.has(item.id_menu)) continue;
-    countByFood.set(item.id_alimento, (countByFood.get(item.id_alimento) || 0) + 1);
-  }
-
-  const rows = [];
-  for (const [idAlimento, veces] of countByFood.entries()) {
-    const food = alimentos.find((a) => a.id_alimento === idAlimento);
-    if (!food) continue;
-
-    let grupoNombre = '—';
-    if (food.id_grupo_nutricional != null) {
-      const g = gruposNutricionales.find((x) => x.id_grupo_nutricional === food.id_grupo_nutricional);
-      grupoNombre = g ? g.nombre_grupo : '—';
-    } else {
-      const rel = alimentosGruposNutricionales.find((r) => r.id_alimento === idAlimento);
-      if (rel) {
-        const g = gruposNutricionales.find((x) => x.id_grupo_nutricional === rel.id_grupo_nutricional);
-        grupoNombre = g ? g.nombre_grupo : '—';
-      }
+  if (filters.nivel_calorico) {
+    if (
+      !['bajo', 'medio', 'alto'].includes(
+        filters.nivel_calorico
+      )
+    ) {
+      throw new Error('Nivel calórico inválido.');
     }
 
-    rows.push({
-      id_alimento: food.id_alimento,
-      nombre_alimento: food.nombre_alimento,
-      nivel_calorico: food.nivel_calorico,
-      grupo: grupoNombre,
-      veces_en_menus: veces,
-    });
+    params.nivel_calorico = filters.nivel_calorico;
   }
 
-  rows.sort((a, b) => {
-    if (b.veces_en_menus !== a.veces_en_menus) return b.veces_en_menus - a.veces_en_menus;
-    return a.nombre_alimento.localeCompare(b.nombre_alimento, 'es');
-  });
+  if (filters.id_grupo) {
+    params.id_grupo = toPositiveIntegerId(
+      filters.id_grupo,
+      'Identificador de grupo nutricional'
+    );
+  }
 
-  return simulateRequest(rows.slice(0, limit));
+  const { data } = await api.get(
+    '/reportes/alimentos-mas-utilizados',
+    { params }
+  );
+
+  const rows = requireArrayResponse(
+    data,
+    'el Reporte 2'
+  );
+
+  return rows.map((food) => ({
+    id: String(food.id_alimento),
+    id_alimento: food.id_alimento,
+    nombre_alimento: food.nombre_alimento,
+    nivel_calorico: food.nivel_calorico,
+    grupo: food.grupo?.nombre_grupo ?? '—',
+    veces_en_menus: food.veces_en_menus,
+  }));
+}
+
+// Obtiene los grupos nutricionales para el selector del reporte 2.
+export async function getReportGroupOptions() {
+  const { data } = await api.get('/grupos');
+
+  const rows = requireArrayResponse(
+    data,
+    'los grupos nutricionales'
+  );
+
+  return rows.map((group) => ({
+    id: String(group.id_grupo_nutricional),
+    name: group.nombre_grupo,
+  }));
 }
 // ============================================================
 // Reporte 5 — Comparación de menús entre dietas
