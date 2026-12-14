@@ -1,4 +1,3 @@
-
 import { useAuth } from "../../hooks/useAuth";
 
 import { useEffect, useState } from "react";
@@ -12,6 +11,8 @@ import {
 
 import { MenuCard } from "../../components/nutritionist/MenuCard";
 import { Button } from "../../components/Button";
+import { useApiError } from "../../hooks/useApiError";
+import ApiError from "../../components/ApiError";
 
 export const NutritionistMenu = () => {
   const navigate = useNavigate();
@@ -29,15 +30,25 @@ export const NutritionistMenu = () => {
   // Estados de interfaz
   const [cargando, setCargando] = useState(true);
   const [cargandoDietas, setCargandoDietas] = useState(true);
-  const [error, setError] = useState("");
-  const [errorDietas, setErrorDietas] = useState("");
+
+  const [intentoCargaMenus, setIntentoCargaMenus] = useState(0);
+  const [intentoCargaDietas, setIntentoCargaDietas] = useState(0);
+
+  const {
+    error: errorMenus,
+    manejarError: manejarErrorMenus,
+    limpiarErrores: limpiarErroresMenus,
+  } = useApiError();
+
+  const {
+    error: errorDietas,
+    manejarError: manejarErrorDietas,
+    limpiarErrores: limpiarErroresDietas,
+  } = useApiError();
 
   const esJefe = user?.rol === "jefe";
 
-  // ============================================================
-  // CARGAR DIETAS DISPONIBLES
-  // ============================================================
-
+  // Cargar dietas disponibles.
   useEffect(() => {
     if (!user) return;
 
@@ -45,6 +56,9 @@ export const NutritionistMenu = () => {
 
     const cargarDietas = async () => {
       try {
+        setCargandoDietas(true);
+        limpiarErroresDietas();
+
         const respuesta = esJefe
           ? await obtenerTodasLasDietas()
           : await obtenerDietasAutorizadas();
@@ -54,11 +68,7 @@ export const NutritionistMenu = () => {
         }
       } catch (err) {
         if (componenteActivo) {
-          setErrorDietas(
-            err.response?.data?.mensaje ||
-            err.response?.data?.detail ||
-            "No se pudieron cargar las dietas."
-          );
+          manejarErrorDietas(err);
         }
       } finally {
         if (componenteActivo) {
@@ -72,12 +82,15 @@ export const NutritionistMenu = () => {
     return () => {
       componenteActivo = false;
     };
-  }, [user, esJefe]);
+  }, [
+    user,
+    esJefe,
+    intentoCargaDietas,
+    manejarErrorDietas,
+    limpiarErroresDietas,
+  ]);
 
-  // ============================================================
-  // CARGAR MENÚS CON LOS FILTROS DEL BACKEND
-  // ============================================================
-
+  // Cargar menús con los filtros del backend.
   useEffect(() => {
     if (!user) return;
 
@@ -96,7 +109,7 @@ export const NutritionistMenu = () => {
 
       try {
         setCargando(true);
-        setError("");
+        limpiarErroresMenus();
 
         const respuesta = await obtenerMenus(filtros);
 
@@ -105,11 +118,7 @@ export const NutritionistMenu = () => {
         }
       } catch (err) {
         if (componenteActivo) {
-          setError(
-            err.response?.data?.mensaje ||
-            err.response?.data?.detail ||
-            "No se pudieron cargar los menús."
-          );
+          manejarErrorMenus(err);
         }
       } finally {
         if (componenteActivo) {
@@ -123,12 +132,16 @@ export const NutritionistMenu = () => {
     return () => {
       componenteActivo = false;
     };
-  }, [user, estado, idDieta]);
+  }, [
+    user,
+    estado,
+    idDieta,
+    intentoCargaMenus,
+    manejarErrorMenus,
+    limpiarErroresMenus,
+  ]);
 
-  // ============================================================
-  // FILTRO LOCAL POR CREADOR
-  // ============================================================
-
+  // Filtro local por creador.
   const menusFiltrados =
     filtro === "propios"
       ? menus.filter(
@@ -137,10 +150,7 @@ export const NutritionistMenu = () => {
         )
       : menus;
 
-  // ============================================================
-  // ACCIONES
-  // ============================================================
-
+  // Acciones.
   const crearMenuManual = () => {
     if (!esJefe) return;
     navigate("/jefe/menus/nuevo/manual");
@@ -156,10 +166,7 @@ export const NutritionistMenu = () => {
     setFiltro("todos");
   };
 
-  // ============================================================
-  // INTERFAZ
-  // ============================================================
-
+  // Interfaz.
   return (
     <section className="space-y-6">
 
@@ -287,9 +294,12 @@ export const NutritionistMenu = () => {
         </div>
 
         {errorDietas && (
-          <p className="text-sm text-red-600">
-            {errorDietas}
-          </p>
+          <ApiError
+            mensaje={errorDietas.mensaje}
+            onRetry={() =>
+              setIntentoCargaDietas((actual) => actual + 1)
+            }
+          />
         )}
       </div>
 
@@ -298,11 +308,14 @@ export const NutritionistMenu = () => {
         <div className="py-12 text-center text-content-muted">
           Cargando menús...
         </div>
-      ) : error ? (
+      ) : errorMenus ? (
         <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
-          <p className="text-sm text-red-700">
-            {error}
-          </p>
+          <ApiError
+            mensaje={errorMenus.mensaje}
+            onRetry={() =>
+              setIntentoCargaMenus((actual) => actual + 1)
+            }
+          />
         </div>
       ) : menusFiltrados.length > 0 ? (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">

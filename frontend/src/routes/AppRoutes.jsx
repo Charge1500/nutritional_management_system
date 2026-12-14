@@ -75,7 +75,6 @@ export function AppRoutes() {
             <Route path="/nutricionista/alimentos" element={<NutritionistFood />} />
             <Route path="/nutricionista/alimentos/nuevo" element={<FoodForm />} />
             <Route path="/nutricionista/alimentos/:id/editar" element={<FoodForm />} />
-            <Route path="/nutricionista/ficha-nutricional" element={<Placeholder title="Fichas Nutricionales" />} />
             <Route path="/nutricionista/menus" element={<NutritionistMenu />} />
             <Route path="/nutricionista/menus/nuevo" element={<MenusAutomaticForm />} />
             <Route

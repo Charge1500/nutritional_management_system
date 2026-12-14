@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -5,10 +6,14 @@ import {
   obtenerResumenJefeNutricion,
 } from "../../services/facades/nutritionistBossFecade";
 
+import { useApiError } from "../../hooks/useApiError";
+
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { Badge } from "../../components/Badge";
-import { formatearFecha } from "../../utils/dateUtils"; 
+import ApiError from "../../components/ApiError";
+
+import { formatearFecha } from "../../utils/dateUtils";
 
 export const NutritionistBossHome = () => {
   const navigate = useNavigate();
@@ -24,29 +29,45 @@ export const NutritionistBossHome = () => {
   });
 
   const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState("");
+  const [intentoCarga, setIntentoCarga] = useState(0);
 
+  const {
+    error,
+    manejarError,
+    limpiarErrores,
+  } = useApiError();
+
+  // Obtener el resumen general del jefe de nutrición.
   useEffect(() => {
+    let componenteActivo = true;
+
     const cargarResumen = async () => {
       try {
         setCargando(true);
-        setError("");
+        limpiarErrores();
 
         const datos = await obtenerResumenJefeNutricion();
 
+        if (!componenteActivo) return;
+
         setResumen(datos);
-      } catch (error) {
-        setError(
-          error.response?.data?.mensaje ||
-            "No se pudo cargar el resumen del jefe de nutrición."
-        );
+      } catch (err) {
+        if (!componenteActivo) return;
+
+        manejarError(err);
       } finally {
-        setCargando(false);
+        if (componenteActivo) {
+          setCargando(false);
+        }
       }
     };
 
     cargarResumen();
-  }, []);
+
+    return () => {
+      componenteActivo = false;
+    };
+  }, [intentoCarga, manejarError, limpiarErrores]);
 
   const {
     menus,
@@ -81,6 +102,7 @@ export const NutritionistBossHome = () => {
     },
   ];
 
+  // Estado de carga.
   if (cargando) {
     return (
       <Card className="p-8 text-center">
@@ -91,16 +113,33 @@ export const NutritionistBossHome = () => {
     );
   }
 
+  // Error al obtener el resumen.
   if (error) {
     return (
-      <Card className="p-8 text-center">
-        <p className="text-red-500">{error}</p>
+      <Card className="space-y-4 p-8">
+        <div>
+          <h2 className="text-lg font-semibold text-content">
+            No se pudo cargar el panel
+          </h2>
+
+          <p className="mt-1 text-sm text-content-muted">
+            Ocurrió un problema al obtener la información general.
+          </p>
+        </div>
+
+        <ApiError
+          mensaje={error.mensaje}
+          onRetry={() =>
+            setIntentoCarga((actual) => actual + 1)
+          }
+        />
       </Card>
     );
   }
 
   return (
     <section className="space-y-8">
+
       {/* Encabezado */}
       <header>
         <p className="text-xs font-medium uppercase tracking-wider text-content-muted">
@@ -180,7 +219,8 @@ export const NutritionistBossHome = () => {
 
                   <p className="mt-1 text-xs text-content-muted">
                     Creado el{" "}
-                    {formatearFecha(menu.fecha_creacion) || "fecha no disponible"}
+                    {formatearFecha(menu.fecha_creacion) ||
+                      "fecha no disponible"}
                   </p>
                 </div>
 
@@ -230,6 +270,7 @@ export const NutritionistBossHome = () => {
         </h2>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+
           {/* Dietas */}
           <Card className="space-y-3">
             <h3 className="font-semibold text-content">

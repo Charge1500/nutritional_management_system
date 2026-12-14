@@ -53,3 +53,15 @@ export const registrarConsumo = async (
 
   return data;
 };
+
+// Asigna un menú aprobado a un paciente.
+export const asignarMenuAPaciente = async (
+  datosAsignacion
+) => {
+  const { data } = await api.post(
+    "/asignaciones",
+    datosAsignacion
+  );
+
+  return data;
+};

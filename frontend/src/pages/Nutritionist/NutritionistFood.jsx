@@ -7,99 +7,107 @@ import { obtenerGruposNutricionales } from "../../services/nutritionalGroupServi
 import { FoodCard } from "../../components/nutritionist/FoodCard";
 import { FoodFilters } from "../../components/nutritionist/FoodFilters";
 import { Button } from "../../components/Button";
+import { useApiError } from "../../hooks/useApiError";
+import ApiError from "../../components/ApiError";
 
 export const NutritionistFood = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
 
-const [vista, setVista] = useState("todos");
+  const [vista, setVista] = useState("todos");
 
-  // Almacena los alimentos obtenidos del backend.
   const [alimentos, setAlimentos] = useState([]);
-  const alimentosVisibles =
-  vista === "mios"
-    ? alimentos.filter(
-        (food) =>
-          Number(food.id_creador) === Number(user?.id_usuario)
-      )
-    : alimentos;
-
-  // Almacena los grupos nutricionales para el selector.
   const [grupos, setGrupos] = useState([]);
 
-  // Controla la carga y los errores.
   const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState(null);
+  const [intentoCarga, setIntentoCarga] = useState(0);
+
+  const {
+    error,
+    manejarError,
+    limpiarErrores,
+  } = useApiError();
+
+  const alimentosVisibles =
+    vista === "mios"
+      ? alimentos.filter(
+          (food) =>
+            Number(food.id_creador) === Number(user?.id_usuario)
+        )
+      : alimentos;
 
   // Carga los alimentos aplicando los filtros recibidos.
   const cargarAlimentos = async (filtros = {}) => {
     try {
       setCargando(true);
-      setError(null);
+      limpiarErrores();
 
       const datos = await obtenerAlimentos(filtros);
 
       setAlimentos(datos);
-    } catch (error) {
-      console.error("Error al cargar los alimentos:", error);
-      setError("No se pudieron cargar los alimentos.");
+    } catch (err) {
+      manejarError(err);
     } finally {
       setCargando(false);
     }
   };
 
-  // Carga inicial de alimentos y grupos nutricionales.
+  // Carga inicial de alimentos.
   useEffect(() => {
-  let cancelado = false;
+    let componenteActivo = true;
 
-  const cargarInicial = async () => {
-    try {
-      const datos = await obtenerAlimentos();
+    const cargarInicial = async () => {
+      try {
+        setCargando(true);
+        limpiarErrores();
 
-      if (!cancelado) {
-        setAlimentos(datos);
+        const datos = await obtenerAlimentos();
+
+        if (componenteActivo) {
+          setAlimentos(datos);
+        }
+      } catch (err) {
+        if (componenteActivo) {
+          manejarError(err);
+        }
+      } finally {
+        if (componenteActivo) {
+          setCargando(false);
+        }
       }
-    } catch (error) {
-      console.error("Error al cargar los alimentos:", error);
+    };
 
-      if (!cancelado) {
-        setError("No se pudieron cargar los alimentos.");
+    cargarInicial();
+
+    return () => {
+      componenteActivo = false;
+    };
+  }, [intentoCarga, manejarError, limpiarErrores]);
+
+  // Carga los grupos nutricionales para el selector.
+  useEffect(() => {
+    let componenteActivo = true;
+
+    const cargarGrupos = async () => {
+      try {
+        const datos = await obtenerGruposNutricionales();
+
+        if (componenteActivo) {
+          setGrupos(datos);
+        }
+      } catch (err) {
+        if (componenteActivo) {
+          manejarError(err);
+        }
       }
-    } finally {
-      if (!cancelado) {
-        setCargando(false);
-      }
-    }
-  };
+    };
 
-  cargarInicial();
+    cargarGrupos();
 
-  return () => {
-    cancelado = true;
-  };
-}, []);
-  
-useEffect(() => {
-  let cancelado = false;
-
-  const cargarGrupos = async () => {
-    try {
-      const datos = await obtenerGruposNutricionales();
-
-      if (!cancelado) {
-        setGrupos(datos);
-      }
-    } catch (error) {
-      console.error("Error al cargar los grupos nutricionales:", error);
-    }
-  };
-
-  cargarGrupos();
-
-  return () => {
-    cancelado = true;
-  };
-}, []);
+    return () => {
+      componenteActivo = false;
+    };
+  }, [manejarError]);
 
   // Navega al formulario para registrar un alimento.
   const registrarAlimento = () => {
@@ -125,32 +133,34 @@ useEffect(() => {
           + Registrar alimento
         </Button>
       </div>
-{/* Selector de alimentos */}
-<div className="flex gap-3 border-b border-gray-200">
-  <button
-    type="button"
-    onClick={() => setVista("todos")}
-    className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-      vista === "todos"
-        ? "border-health-600 text-health-700"
-        : "border-transparent text-content-muted hover:text-content"
-    }`}
-  >
-    Todos los alimentos
-  </button>
 
-  <button
-    type="button"
-    onClick={() => setVista("mios")}
-    className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-      vista === "mios"
-        ? "border-health-600 text-health-700"
-        : "border-transparent text-content-muted hover:text-content"
-    }`}
-  >
-    Mis alimentos
-  </button>
-</div>
+      {/* Selector de alimentos */}
+      <div className="flex gap-3 border-b border-gray-200">
+        <button
+          type="button"
+          onClick={() => setVista("todos")}
+          className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+            vista === "todos"
+              ? "border-health-600 text-health-700"
+              : "border-transparent text-content-muted hover:text-content"
+          }`}
+        >
+          Todos los alimentos
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setVista("mios")}
+          className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+            vista === "mios"
+              ? "border-health-600 text-health-700"
+              : "border-transparent text-content-muted hover:text-content"
+          }`}
+        >
+          Mis alimentos
+        </button>
+      </div>
+
       {/* Filtros */}
       <FoodFilters
         grupos={grupos}
@@ -182,10 +192,13 @@ useEffect(() => {
             Cargando alimentos...
           </div>
         ) : error ? (
-          <div className="rounded-xl border border-red-200 bg-surface px-6 py-12 text-center">
-            <p className="text-content">{error}</p>
+          <div className="space-y-4">
+            <ApiError
+              mensaje={error.mensaje}
+              onRetry={() => setIntentoCarga((actual) => actual + 1)}
+            />
           </div>
-        ) : alimentos.length > 0 ? (
+        ) : alimentosVisibles.length > 0 ? (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
             {alimentosVisibles.map((food) => (
               <FoodCard
