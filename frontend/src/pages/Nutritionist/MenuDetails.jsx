@@ -10,7 +10,7 @@ import {
   eliminarMenu,
   enviarMenuRevision,
 } from "../../services/menuService";
-import { obtenerDetallesMenu } from "../../services/facades/menusFacade";
+import { obtenerDetallesMenu,obtenerPacientesParaAsignarMenu } from "../../services/facades/menusFacade";
 
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
@@ -18,6 +18,9 @@ import { Badge } from "../../components/Badge";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { useApiError } from "../../hooks/useApiError";
 import ApiError from "../../components/ApiError";
+
+import { asignarMenuAPaciente } from "../../services/asignacionService"; 
+import { MenuAssignmentForm } from "../../components/menus/MenuAssignmentForm";
 
 // Convierte los valores del backend a etiquetas legibles.
 const ETIQUETAS = {
@@ -83,6 +86,12 @@ export const MenuDetails = () => {
     useState(false);
   const [enviandoRevision, setEnviandoRevision] = useState(false);
 
+  // Estados para la asignación del menú.
+  const [pacientes, setPacientes] = useState([]);
+  const [cargandoPacientes, setCargandoPacientes] = useState(false);
+  const [asignando, setAsignando] = useState(false);
+  const [asignacionExitosa, setAsignacionExitosa] = useState("");
+
   // Errores independientes por operación.
   const {
     error: errorCarga,
@@ -107,6 +116,17 @@ export const MenuDetails = () => {
     manejarError: manejarErrorValidacion,
     limpiarErrores: limpiarErrorValidacion,
   } = useApiError();
+  const {
+  error: errorPacientes,
+  manejarError: manejarErrorPacientes,
+  limpiarErrores: limpiarErrorPacientes,
+} = useApiError();
+
+const {
+  error: errorAsignacion,
+  manejarError: manejarErrorAsignacion,
+  limpiarErrores: limpiarErrorAsignacion,
+} = useApiError();
 
   // Permisos del usuario actual.
   const esJefe = user?.rol === ROLES.JEFE;
@@ -142,6 +162,68 @@ export const MenuDetails = () => {
       componenteActivo = false;
     };
   }, [id, intentoCarga, manejarErrorCarga, limpiarErrorCarga]);
+
+  // Obtiene los pacientes de la dieta cuando el usuario
+// tiene permiso para asignar un menú aprobado.
+useEffect(() => {
+  if (!detalles?.menu || !detalles?.dieta) return;
+
+  const { menu } = detalles;
+
+  const idCreador =
+    menu.id_creador ??
+    menu.id_usuario_creador ??
+    menu.creador?.id_usuario;
+
+  const esCreador =
+    Number(idCreador) === Number(user?.id_usuario);
+
+  const puedeAsignar =
+    menu.estado === "aprobado" && (esJefe || esCreador);
+
+  if (!puedeAsignar) return;
+
+  let componenteActivo = true;
+
+  const cargarPacientes = async () => {
+    try {
+      setCargandoPacientes(true);
+      limpiarErrorPacientes();
+
+      const resultado = await obtenerPacientesParaAsignarMenu(
+        detalles.dieta.id_dieta
+      );
+
+      if (componenteActivo) {
+        setPacientes(
+          resultado.filter(
+            (paciente) => paciente.estado_cuenta === "activa"
+          )
+        );
+      }
+    } catch (err) {
+      if (componenteActivo) {
+        manejarErrorPacientes(err);
+      }
+    } finally {
+      if (componenteActivo) {
+        setCargandoPacientes(false);
+      }
+    }
+  };
+
+  cargarPacientes();
+
+  return () => {
+    componenteActivo = false;
+  };
+}, [
+  detalles,
+  user?.id_usuario,
+  esJefe,
+  limpiarErrorPacientes,
+  manejarErrorPacientes,
+]);
 
   // Estados de carga y error.
   if (cargando) {
@@ -197,6 +279,9 @@ export const MenuDetails = () => {
   const esBorrador = menu.estado === "borrador";
   const esRechazado = menu.estado === "rechazado";
 
+  // Permiso para asignar un menú aprobado.
+const puedeAsignarMenu =
+  menu.estado === "aprobado" && (esJefe || esCreador);
   // Permiso general: el jefe o el nutricionista creador pueden gestionar el menú.
   const puedeGestionarMenu =
     (esJefe || esCreador) && (esBorrador || esRechazado);
@@ -292,6 +377,27 @@ export const MenuDetails = () => {
       setProcesando(false);
     }
   };
+
+  // Asigna el menú seleccionado a un paciente.
+const gestionarAsignacion = async (datosAsignacion) => {
+  if (!puedeAsignarMenu || asignando) return;
+
+  try {
+    setAsignando(true);
+    limpiarErrorAsignacion();
+    setAsignacionExitosa("");
+
+    await asignarMenuAPaciente(datosAsignacion);
+
+    setAsignacionExitosa(
+      "El menú se asignó correctamente al paciente."
+    );
+  } catch (err) {
+    manejarErrorAsignacion(err);
+  } finally {
+    setAsignando(false);
+  }
+};
 
   return (
     <section className="space-y-6">
@@ -502,7 +608,29 @@ export const MenuDetails = () => {
 
         </div>
       </Card>
+{/* Asignación del menú */}
+{puedeAsignarMenu && (
+  <div className="space-y-3">
+    <MenuAssignmentForm
+      idMenu={menu.id_menu}
+      nombreMenu={menu.nombre_menu}
+      pacientes={pacientes}
+      cargando={cargandoPacientes}
+      error={errorPacientes?.mensaje || ""}
+      errorAsignacion={errorAsignacion?.mensaje || ""}
+      asignando={asignando}
+      onAsignar={gestionarAsignacion}
+    />
 
+    {asignacionExitosa && (
+      <div className="rounded-lg border border-green-200 bg-green-50 p-4">
+        <p className="text-sm font-medium text-green-700">
+          {asignacionExitosa}
+        </p>
+      </div>
+    )}
+  </div>
+)}
       {/* Grupos nutricionales */}
       <Card className="space-y-5">
         <div>
