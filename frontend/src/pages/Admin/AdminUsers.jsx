@@ -268,12 +268,21 @@ export const AdminUsers = () => {
     </p>
   </div>
 
+<div className="flex flex-wrap gap-3">
+  <Button
+    variant="outline"
+    onClick={() => navigate("/admin/usuarios/pendientes")}
+  >
+    Activar cuentas pendientes
+  </Button>
+
   <Button
     variant="health"
     onClick={() => navigate("/admin/usuarios/nuevo")}
   >
     + Registrar usuario
   </Button>
+</div>
 </header>
 
       {/* Filtros */}

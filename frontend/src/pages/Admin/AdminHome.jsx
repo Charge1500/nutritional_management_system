@@ -118,14 +118,14 @@ export const AdminHome = () => {
       boton: "Revisar duplicados",
       ruta: "/admin/alimentos",
     },
-    {
-      titulo: "Solicitudes",
-      descripcion:
-        "Consulta los pacientes pendientes de activación.",
-      informacion: `${pacientesPendientes.length} cuentas pendientes`,
-      boton: "Gestionar solicitudes",
-      ruta: "/admin/solicitudes",
-    },
+{
+  titulo: "Activación de cuentas",
+  descripcion:
+    "Gestiona y activa las cuentas pendientes de los pacientes.",
+  informacion: `${pacientesPendientes.length} cuentas pendientes`,
+  boton: "Gestionar activaciones",
+  ruta: "/admin/usuarios/pendientes",
+},
     {
       titulo: "Reportes",
       descripcion:
@@ -279,12 +279,12 @@ export const AdminHome = () => {
         )}
 
         <div className="border-t border-gray-100 pt-4">
-          <Button
-            variant="health"
-            onClick={() => navigate("/admin/solicitudes")}
-          >
-            Ver solicitudes
-          </Button>
+      <Button
+  variant="health"
+  onClick={() => navigate("/admin/usuarios/pendientes")}
+>
+  Gestionar cuentas pendientes
+</Button>
         </div>
       </Card>
 

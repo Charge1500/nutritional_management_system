@@ -38,6 +38,7 @@ import { AdminHome } from '../pages/Admin/AdminHome';
 import { AdminUsers } from '../pages/Admin/AdminUsers';
 import { AdminUserForm } from '../pages/Admin/AdminUserForm';
 import { AdminDuplicateFoods } from '../pages/Admin/AdminDuplicateFoods';
+import { AdminPendingAccounts } from '../pages/Admin/AdminPendingAccounts';
 
 // Componente temporal: cada *compañero* lo sustituye por su página real
 const Placeholder = ({ title }) => (
@@ -107,6 +108,7 @@ export function AppRoutes() {
           <Route path="/admin" element={<AdminHome />} />
           <Route path="/admin/usuarios" element={<AdminUsers />} />
             <Route path="/admin/usuarios/nuevo" element={<AdminUserForm />} />
+              <Route path="/admin/usuarios/pendientes" element={<AdminPendingAccounts />} />
            <Route path="/admin/alimentos" element={<AdminDuplicateFoods />} />
             <Route path="/admin/solicitudes" element={<Placeholder title="Auditoría de Solicitudes" />} />
           </Route>

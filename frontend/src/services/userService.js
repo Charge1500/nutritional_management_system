@@ -1,17 +1,21 @@
-
-import {api} from "./api";
+import { api } from "./api";
 
 // Busca un usuario por su identificador.
 export const obtenerUsuarioPorId = async (idUsuario) => {
-  const { data } = await api.get(`/usuarios/${idUsuario}`);
+  const { data } = await api.get(
+    `/usuarios/${idUsuario}`
+  );
+
   return data;
 };
 
 // Obtiene los nutricionistas y el jefe registrados.
 export const obtenerNutricionistas = async () => {
   const { data } = await api.get("/nutricionistas");
+
   return data;
 };
+
 // Obtiene todos los usuarios registrados.
 // Permite filtrar por rol y estado de cuenta.
 export const obtenerUsuarios = async (filtros = {}) => {
@@ -24,7 +28,10 @@ export const obtenerUsuarios = async (filtros = {}) => {
 
 // Crea una cuenta de administrador o nutricionista.
 export const crearUsuario = async (usuario) => {
-  const { data } = await api.post("/usuarios", usuario);
+  const { data } = await api.post(
+    "/usuarios",
+    usuario
+  );
 
   return data;
 };
@@ -39,15 +46,45 @@ export const obtenerPacientes = async (filtros = {}) => {
 };
 
 // Obtiene los pacientes pendientes de activación.
+// Consulta administrativa definida en el contrato.
 export const obtenerPacientesPendientes = async () => {
-  return obtenerPacientes({
+  return obtenerUsuarios({
+    rol: "paciente",
     estado_cuenta: "pendiente",
   });
 };
 
 // Registra un nuevo paciente.
 export const registrarPaciente = async (paciente) => {
-  const { data } = await api.post("/pacientes", paciente);
+  const { data } = await api.post(
+    "/pacientes",
+    paciente
+  );
+
+  return data;
+};
+
+// Activa la cuenta de un paciente pendiente.
+// Solo puede realizar esta operación el administrador.
+export const activarPaciente = async (
+  idPaciente,
+  datosActivacion
+) => {
+  const payload = {
+    contrasena: datosActivacion.contrasena,
+  };
+
+  // El correo electrónico es opcional.
+  const email = datosActivacion.email?.trim();
+
+  if (email) {
+    payload.email = email;
+  }
+
+  const { data } = await api.post(
+    `/pacientes/${idPaciente}/activar`,
+    payload
+  );
 
   return data;
 };
