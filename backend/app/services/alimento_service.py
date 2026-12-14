@@ -3,6 +3,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import AppError, sin_permiso
+from app.services.cache_invalidation import invalidate_food_availability
 from app.services.name_similarity import find_similar_pairs
 
 _FOOD_COLUMNS = """
@@ -185,6 +186,7 @@ def update_food(
     except Exception:
         db.rollback()
         raise
+    invalidate_food_availability(db, food_id)
     return get_food(db, food_id)
 
 
