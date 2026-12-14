@@ -253,7 +253,7 @@ const {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Button
           variant="ghost"
-          onClick={() => navigate(-1)}
+          onClick={() => navigate('/nutricionista/alimentos')}
           className="gap-2 px-2"
         >
           <span aria-hidden="true">←</span>
