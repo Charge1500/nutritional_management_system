@@ -2,6 +2,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from app.core.errors import AppError, sin_permiso
+from app.services.cache_invalidation import invalidate_diet_availability
 
 
 def _get_pending_menu(db: Connection, id_menu: int) -> dict:
@@ -84,6 +85,9 @@ def review_menu(
     except Exception:
         db.rollback()
         raise
+
+    if resultado == "aprobado":
+        invalidate_diet_availability(menu["id_dieta"])
 
     fila = dict(revision)
     fila["jefe"] = {

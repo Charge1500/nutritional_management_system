@@ -1,86 +1,91 @@
-# Administración de bases de datos y copias de seguridad
+# Backend
 
-Este documento describe cómo inicializar las bases de datos del sistema, crear copias de seguridad y restaurarlas cuando sea necesario. El sistema utiliza PostgreSQL para almacenar la información relacional y MongoDB para almacenar las fichas nutricionales. Redis se utiliza como caché, por lo que no forma parte de estas copias de seguridad.
+API REST del sistema, implementada con FastAPI. Este documento cubre la configuración local, la ejecución, las pruebas y las bases de datos. Para la vista general del proyecto, consulta el [README principal](../README.md).
 
-## 1. Inicialización de las bases de datos
+## Requisitos
 
-Los comandos deben ejecutarse desde la raíz del repositorio.
+- Python 3.12 o superior
+- Docker Desktop con Docker Compose
 
-Primero, es necesario levantar los contenedores definidos en el archivo `docker-compose.yml`:
+## Configuración
 
-```bash
-docker compose up -d
-```
-
-Después, se debe aplicar el esquema de PostgreSQL. Para ello, se copia el archivo de despliegue al contenedor y se ejecuta con `psql`:
-
-```bash
-docker cp backend/database/deploy.sql menus_postgres:/tmp/deploy.sql
-docker exec menus_postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/deploy.sql'
-```
-
-A continuación, se inicializa MongoDB y se cargan las fichas nutricionales de prueba:
-
-```bash
-python backend/database/mongo/init_mongo.py
-python backend/database/mongo/seeds/mock_fichas.py
-```
-
-Los dos últimos comandos requieren que Python tenga instaladas las dependencias necesarias para ejecutar los scripts del backend.
-
-## 2. Creación de copias de seguridad
-
-El sistema dispone del script `backend/database/backup.sh`, que realiza una copia de seguridad de PostgreSQL y MongoDB.
-
-Para ejecutarlo desde la raíz del repositorio, se utiliza:
-
-```bash
-./backend/database/backup.sh
-```
-
-En Windows también puede ejecutarse desde PowerShell, siempre que Bash esté disponible:
+Desde la raíz del repositorio, crea la configuración local del backend:
 
 ```powershell
-bash ./backend/database/backup.sh
+Copy-Item backend\.env.example backend\.env
 ```
 
-El script crea automáticamente una carpeta dentro de `backups/`, identificada mediante la fecha y hora de ejecución.
+El archivo `backend\.env` contiene credenciales locales y no debe subirse a Git. Para desarrollo, revisa `SECRET_KEY` y configura un valor propio de al menos 32 caracteres.
 
-Cada copia contiene:
+Levanta PostgreSQL, MongoDB y Redis desde la raíz:
 
-- `postgres.dump`: respaldo de la base de datos PostgreSQL.
-- `mongo.archive.gz`: respaldo de la base de datos MongoDB indicada en `backend/.env`.
+```powershell
+docker compose up -d
+docker compose ps
+```
 
-El script comprueba que ambos archivos existan y tengan un tamaño mayor que cero antes de informar que la copia ha finalizado correctamente.
+### PostgreSQL
 
-Las copias se mantienen en el entorno local y no se incorporan al repositorio Git, ya que el directorio `backups/` está excluido mediante `.gitignore`.
+La primera vez, carga el esquema y los datos de prueba:
 
-## 3. Restauración de una copia de seguridad
+```powershell
+docker cp backend\database\deploy.sql menus_postgres:/tmp/deploy.sql
+docker exec menus_postgres psql -U menus_user -d menus_db -v ON_ERROR_STOP=1 -f /tmp/deploy.sql
+```
 
-Para restaurar una copia se utiliza `backend/database/restore.sh`, indicando la carpeta que contiene los archivos de respaldo.
+Usa los valores de `POSTGRES_USER` y `POSTGRES_DB` de tu archivo `.env` si son distintos. Este script inicializa una base vacía; no lo vuelvas a ejecutar sobre una base ya inicializada.
 
-Ejemplo:
+### MongoDB
+
+Crea el entorno e instala las dependencias desde `backend\`:
+
+```powershell
+cd backend
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+Con el entorno activo, carga las fichas nutricionales:
+
+```powershell
+python database\mongo\init_mongo.py
+python database\mongo\seeds\mock_fichas.py
+```
+
+## Ejecutar la API
+
+Desde `backend\`, con el entorno virtual activo:
+
+```powershell
+uvicorn app.main:app --reload --port 8000
+```
+
+- Estado: `http://localhost:8000/health`
+- Documentación interactiva: `http://localhost:8000/docs`
+- Contrato completo: [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md)
+
+Las rutas de la API llevan el prefijo `/api/v1`.
+
+## Pruebas
+
+Con el entorno virtual activo, desde `backend\`:
+
+```powershell
+pytest -v
+```
+
+Las pruebas que dependen de PostgreSQL requieren que Docker esté levantado y que la base esté inicializada.
+
+## Copias de seguridad y restauración
+
+Los scripts de PostgreSQL y MongoDB se encuentran en `database/backup.sh` y `database/restore.sh`. Ejecútalos desde la raíz del repositorio con Bash disponible:
 
 ```bash
-./backend/database/restore.sh backups/20261210_193000
+bash backend/database/backup.sh
+bash backend/database/restore.sh backups/AAAAmmdd_HHMMSS
 ```
 
-Antes de comenzar, el script solicita escribir exactamente `SI` para confirmar la operación.
+La restauración reemplaza los datos actuales por los de la copia seleccionada y solicita confirmación antes de ejecutarse. Redis es una caché y no forma parte de estas copias.
 
-**Advertencia:** la restauración reemplaza los datos actuales de PostgreSQL y MongoDB por los datos contenidos en la copia seleccionada. No debe ejecutarse sobre una base de datos cuyos datos actuales deban conservarse.
-
-Una vez confirmada la operación, el script restaura ambas bases y muestra los conteos de alimentos, asignaciones y fichas nutricionales para facilitar la comprobación.
-
-## 4. Evidencia de las pruebas de restauración
-
-Con los datos de prueba previstos para esta comprobación, los conteos iniciales de referencia son:
-
-- PostgreSQL: 24 alimentos.
-- PostgreSQL: 54 asignaciones de menús.
-- MongoDB: 24 fichas nutricionales.
-
-Estos valores deben comprobarse en la base de datos antes de crear la copia. Si los datos de prueba cambian, se deben registrar los conteos reales de esa ejecución.
-
-La restauración se considera comprobada cuando los archivos de respaldo son válidos, el proceso de restauración termina correctamente, los conteos finales coinciden con los iniciales y es posible acceder al sistema utilizando una cuenta de prueba.
-
-Si ocurre algún error durante el proceso, se debe registrar en este documento, indicando el problema detectado y la solución aplicada.
+Las copias se guardan localmente en `backups/` y no deben incorporarse al repositorio.

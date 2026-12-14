@@ -132,3 +132,51 @@ def test_create_user_invalid_data(client, admin, extra, field):
     assert r.status_code == 422 and r.json()["codigo"] == "DATOS_INVALIDOS"
     assert field in r.json()["campos"]
     assert _count_users() == before
+
+
+def test_update_user(client, admin, clean_test_users):
+    created = client.post("/api/v1/usuarios", json=_staff("TEST Actualizar"), headers=admin).json()
+    response = client.put(
+        f"/api/v1/usuarios/{created['id_usuario']}",
+        json={"nombre": "TEST Actualizado", "especialidad": "Nutrición deportiva"},
+        headers=admin,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["nombre"] == "TEST Actualizado"
+    assert response.json()["especialidad"] == "Nutrición deportiva"
+
+
+def test_update_user_validation_and_missing_user(client, admin):
+    empty = client.put("/api/v1/usuarios/99999", json={}, headers=admin)
+    assert empty.status_code == 422 and empty.json()["codigo"] == "DATOS_INVALIDOS"
+    missing = client.put("/api/v1/usuarios/99999", json={"nombre": "TEST X"}, headers=admin)
+    assert missing.status_code == 404 and missing.json()["codigo"] == "NO_ENCONTRADO"
+
+
+def test_update_user_rejects_duplicate_email(client, admin, clean_test_users):
+    created = client.post("/api/v1/usuarios", json=_staff("TEST Email"), headers=admin).json()
+    response = client.put(
+        f"/api/v1/usuarios/{created['id_usuario']}",
+        json={"email": "elena.torres@menus.local"},
+        headers=admin,
+    )
+    assert response.status_code == 409 and response.json()["codigo"] == "EMAIL_EN_USO"
+
+
+def test_delete_unused_user(client, admin, clean_test_users):
+    created = client.post("/api/v1/usuarios", json=_staff("TEST Eliminar"), headers=admin).json()
+    response = client.delete(f"/api/v1/usuarios/{created['id_usuario']}", headers=admin)
+    assert response.status_code == 204
+    assert client.put(f"/api/v1/usuarios/{created['id_usuario']}", json={"nombre": "TEST"}, headers=admin).status_code == 404
+
+
+def test_delete_user_in_use_and_missing_user(client, admin):
+    protected = client.delete("/api/v1/usuarios/2", headers=admin)
+    assert protected.status_code == 409 and protected.json()["codigo"] == "USUARIO_EN_USO"
+    missing = client.delete("/api/v1/usuarios/99999", headers=admin)
+    assert missing.status_code == 404 and missing.json()["codigo"] == "NO_ENCONTRADO"
+
+
+def test_user_mutations_require_admin(client, jefe):
+    assert client.put("/api/v1/usuarios/99999", json={"nombre": "TEST X"}, headers=jefe).status_code == 403
+    assert client.delete("/api/v1/usuarios/99999", headers=jefe).status_code == 403
