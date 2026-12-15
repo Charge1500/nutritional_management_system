@@ -73,3 +73,23 @@ export const asignarNutricionistasADieta = async (
 
   return data;
 };
+
+// Obtiene los pacientes asociados a una dieta.
+// Solo pueden consultarlos el jefe o los nutricionistas
+// autorizados para trabajar con esa dieta.
+export const obtenerPacientesDeDieta = async (idDieta) => {
+  const respuesta = await api.get(`/dietas/${idDieta}/pacientes`);
+
+  return respuesta.data;
+};
+
+// Obtiene el resumen de disponibilidad calórica de una dieta.
+// Incluye las calorías de los menús aprobados y la distribución
+// de alimentos según su nivel calórico.
+export const obtenerDisponibilidadCalorica = async (idDieta) => {
+  const respuesta = await api.get(
+    `/dietas/${idDieta}/disponibilidad-calorica`
+  );
+
+  return respuesta.data;
+};

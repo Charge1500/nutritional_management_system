@@ -39,6 +39,7 @@ import { AdminUsers } from '../pages/Admin/AdminUsers';
 import { AdminUserForm } from '../pages/Admin/AdminUserForm';
 import { AdminDuplicateFoods } from '../pages/Admin/AdminDuplicateFoods';
 import { AdminPendingAccounts } from '../pages/Admin/AdminPendingAccounts';
+import NutritionistRequests from '../pages/Solicitudes/NutritionistRequests';
 
 // Componente temporal: cada *compañero* lo sustituye por su página real
 const Placeholder = ({ title }) => (
@@ -75,7 +76,6 @@ export function AppRoutes() {
             <Route path="/nutricionista/alimentos" element={<NutritionistFood />} />
             <Route path="/nutricionista/alimentos/nuevo" element={<FoodForm />} />
             <Route path="/nutricionista/alimentos/:id/editar" element={<FoodForm />} />
-            <Route path="/nutricionista/ficha-nutricional" element={<Placeholder title="Fichas Nutricionales" />} />
             <Route path="/nutricionista/menus" element={<NutritionistMenu />} />
             <Route path="/nutricionista/menus/nuevo" element={<MenusAutomaticForm />} />
             <Route
@@ -85,7 +85,7 @@ export function AppRoutes() {
             <Route path="/nutricionista/menus/:id" element={<MenuDetails />} />
             <Route path="/nutricionista/menus/:id/editar" element={ <MenuEdit/> }/>
             <Route path="/nutricionista/valoraciones" element={<Placeholder title="Gestión de Valoraciones" />} />
-            <Route path="/nutricionista/solicitudes" element={<Placeholder title="Solicitudes de Pacientes" />} />
+            <Route path="/nutricionista/solicitudes" element={<NutritionistRequests/>} />
             <Route path="/nutricionista/dietas/:id" element={<DietDetails />} />
             <Route path="/nutricionista/alimentos/:id" element={<FoodDetails />} />
           </Route>

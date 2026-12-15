@@ -27,14 +27,15 @@ export const NAV_LINKS_BY_ROLE = Object.freeze({
   
   
     { name: 'Alimentos', path: '/nutricionista/alimentos' },
+     { name: 'Dietas', path: '/jefe/dietas' },
+    { name: 'Grupos', path: '/jefe/grupos' },
  
     { name: 'Valoraciones', path: '/nutricionista/valoraciones' },
     { name: 'Solicitudes', path: '/nutricionista/solicitudes' },
 
     //Funciones exclusivas de validación y gestión del Jefe
 
-    { name: 'Dietas', path: '/jefe/dietas' },
-    { name: 'Grupos', path: '/jefe/grupos' },
+   
     { name: 'Reportes', path: '/reportes' },
   ],
   [ROLES.ADMIN]: [

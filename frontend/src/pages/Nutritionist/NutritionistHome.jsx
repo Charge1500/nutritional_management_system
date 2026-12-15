@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 
 import { obtenerDietasAutorizadas } from "../../services/dietService";
@@ -6,45 +5,48 @@ import { obtenerDietasAutorizadas } from "../../services/dietService";
 import { DietCard } from "../../components/nutritionist/DietCard";
 import { Card } from "../../components/Card";
 import { useAuth } from "../../hooks/useAuth";
+import { useApiError } from "../../hooks/useApiError";
+import ApiError from "../../components/ApiError";
 
 export const NutritionistHome = () => {
   const { user } = useAuth();
 
-  // Estado donde guardamos las dietas que devuelve el backend.
   const [dietasAutorizadas, setDietasAutorizadas] = useState([]);
-
-  // Indica si estamos esperando la respuesta de la API.
   const [cargando, setCargando] = useState(true);
-
-  // Guarda el mensaje de error si falla la petición.
-  const [error, setError] = useState("");
-
-  // Permite volver a ejecutar la petición cuando sea necesario.
   const [recargar, setRecargar] = useState(0);
 
+  const { error, manejarError, limpiarErrores } = useApiError();
+
   useEffect(() => {
+    let componenteActivo = true;
+
     const cargarDietas = async () => {
       try {
         setCargando(true);
-        setError("");
+        limpiarErrores();
 
         const dietas = await obtenerDietasAutorizadas();
 
-        setDietasAutorizadas(dietas);
-      } catch (error) {
-        console.error("Error al cargar las dietas autorizadas:", error);
-
-        setError(
-          error.response?.data?.detail ||
-          "No fue posible cargar las dietas autorizadas."
-        );
+        if (componenteActivo) {
+          setDietasAutorizadas(dietas);
+        }
+      } catch (err) {
+        if (componenteActivo) {
+          manejarError(err);
+        }
       } finally {
-        setCargando(false);
+        if (componenteActivo) {
+          setCargando(false);
+        }
       }
     };
 
     cargarDietas();
-  }, [recargar]);
+
+    return () => {
+      componenteActivo = false;
+    };
+  }, [recargar, manejarError, limpiarErrores]);
 
   // Vuelve a solicitar las dietas al backend.
   const volverACargar = () => {
@@ -124,17 +126,10 @@ export const NutritionistHome = () => {
               No se pudieron cargar las dietas
             </h3>
 
-            <p className="text-sm text-content-muted">
-              {error}
-            </p>
-
-            <button
-              type="button"
-              onClick={volverACargar}
-              className="mx-auto rounded-lg bg-health-500 px-4 py-2 text-sm font-medium text-white"
-            >
-              Intentar nuevamente
-            </button>
+            <ApiError
+              mensaje={error.mensaje}
+              onRetry={volverACargar}
+            />
           </Card>
 
         ) : dietasAutorizadas.length === 0 ? (

@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { ManualFoodSelector } from "../../components/menus/ManualFoodSelector"; 
+import { ManualFoodSelector } from "../../components/menus/ManualFoodSelector";
 import { Input } from "../../components/Input";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
@@ -10,46 +10,55 @@ import { Card } from "../../components/Card";
 import { obtenerAlimentos } from "../../services/foodService";
 import { actualizarMenu } from "../../services/menuService";
 
+import { useApiError } from "../../hooks/useApiError";
+import ApiError from "../../components/ApiError";
+import FieldError from "../../components/FieldError";
+
 export const MenuManualEditForm = ({ menu, dieta }) => {
   const navigate = useNavigate();
 
-  // ============================================================
-  // DATOS
-  // ============================================================
-
+  // Información necesaria para construir el formulario.
   const [alimentos, setAlimentos] = useState([]);
   const [restricciones, setRestricciones] = useState([]);
 
-  // ============================================================
-  // CAMPOS DEL FORMULARIO
-  // ============================================================
-
+  // Valores editables del menú.
   const [nombreMenu, setNombreMenu] = useState(
     menu?.nombre_menu || ""
   );
-
   const [idsAlimentos, setIdsAlimentos] = useState([]);
 
-  // ============================================================
-  // ESTADOS DE INTERFAZ
-  // ============================================================
-
+  // Estados de carga y envío.
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
-  const [error, setError] = useState("");
-  const [errores, setErrores] = useState({});
+  const [intentoCarga, setIntentoCarga] = useState(0);
 
-  // ============================================================
-  // CARGAR ALIMENTOS Y PREPARAR FORMULARIO
-  // ============================================================
+  // Manejo independiente de errores al cargar alimentos.
+  const {
+    error: errorCarga,
+    manejarError: manejarErrorCarga,
+    limpiarErrores: limpiarErrorCarga,
+  } = useApiError();
 
+  // Manejo independiente de errores al actualizar el menú.
+  const {
+    error: errorGuardar,
+    erroresCampos,
+    manejarError: manejarErrorGuardar,
+    limpiarErrores: limpiarErrorGuardar,
+    limpiarErrorCampo,
+  } = useApiError();
+
+  // Errores de validación realizados en el frontend.
+  const [erroresLocales, setErroresLocales] = useState({});
+
+  // Cargar alimentos y preparar la composición inicial del menú.
   useEffect(() => {
     let componenteActivo = true;
 
     const cargarDatos = async () => {
       try {
         setCargando(true);
-        setError("");
+        limpiarErrorCarga();
 
         const alimentosCatalogo = await obtenerAlimentos({
           estado: "guardado",
@@ -60,8 +69,8 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
         const restriccionesDieta = dieta?.restricciones || [];
         const alimentosDelMenu = menu?.alimentos || [];
 
-        // Incorporar también los alimentos actuales y obligatorios.
-        // Esto evita que desaparezcan si no están en el catálogo.
+        // Combinar el catálogo con los alimentos actuales y obligatorios.
+        // Así se conservan incluso si no aparecen en el catálogo.
         const alimentosCombinados = [
           ...new Map(
             [
@@ -83,12 +92,12 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
           ).values(),
         ];
 
-        // IDs de los alimentos que ya tiene el menú.
+        // Recuperar los alimentos que ya pertenecen al menú.
         const idsIniciales = alimentosDelMenu
           .map((alimento) => Number(alimento.id_alimento))
           .filter(Number.isFinite);
 
-        // IDs de los alimentos obligatorios de la dieta.
+        // Identificar los alimentos que la dieta exige incluir.
         const idsObligatorios = restriccionesDieta
           .filter(
             (restriccion) =>
@@ -99,7 +108,7 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
           )
           .filter(Number.isFinite);
 
-        // El menú debe conservar sus alimentos y los obligatorios.
+        // Mantener todos los alimentos actuales y añadir los obligatorios.
         const idsFinales = [
           ...new Set([...idsIniciales, ...idsObligatorios]),
         ];
@@ -110,11 +119,7 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
       } catch (err) {
         if (!componenteActivo) return;
 
-        setError(
-          err.response?.data?.mensaje ||
-          err.response?.data?.detail ||
-          "No se pudieron cargar los alimentos del menú."
-        );
+        manejarErrorCarga(err);
       } finally {
         if (componenteActivo) {
           setCargando(false);
@@ -127,12 +132,41 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
     return () => {
       componenteActivo = false;
     };
-  }, [menu, dieta]);
+  }, [
+    menu,
+    dieta,
+    intentoCarga,
+    manejarErrorCarga,
+    limpiarErrorCarga,
+  ]);
 
-  // ============================================================
-  // VALIDACIONES
-  // ============================================================
+ 
+  // Actualizar el nombre del menú.
+  const handleNombreChange = (e) => {
+    setNombreMenu(e.target.value);
 
+    setErroresLocales((prev) => ({
+      ...prev,
+      nombreMenu: "",
+    }));
+
+    limpiarErrorCampo("nombre_menu");
+  };
+
+  // Actualizar los alimentos seleccionados.
+  const handleAlimentosChange = (nuevosIds) => {
+    setIdsAlimentos(nuevosIds);
+
+    setErroresLocales((prev) => ({
+      ...prev,
+      idsAlimentos: "",
+    }));
+
+    limpiarErrorCampo("ids_alimentos");
+    limpiarErrorCampo("restricciones");
+  };
+
+  // Comprobar los datos antes de enviar la actualización.
   const validarFormulario = () => {
     const nuevosErrores = {};
 
@@ -146,7 +180,7 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
         "Debes seleccionar al menos un alimento.";
     }
 
-    // Comprobar alimentos obligatorios.
+    // Comprobar que estén incluidos todos los alimentos obligatorios.
     const idsObligatorios = restricciones
       .filter(
         (restriccion) =>
@@ -158,7 +192,8 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
       .filter(Number.isFinite);
 
     const faltanObligatorios = idsObligatorios.some(
-      (idAlimento) => !idsAlimentos.includes(idAlimento)
+      (idAlimento) =>
+        !idsAlimentos.map(Number).includes(idAlimento)
     );
 
     if (faltanObligatorios) {
@@ -166,25 +201,28 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
         "Debes incluir todos los alimentos obligatorios de la dieta.";
     }
 
-    // Evitar IDs repetidos.
-    if (new Set(idsAlimentos).size !== idsAlimentos.length) {
+    // Evitar que un mismo alimento aparezca más de una vez.
+    const idsNormalizados = idsAlimentos.map(Number);
+
+    if (
+      new Set(idsNormalizados).size !== idsNormalizados.length
+    ) {
       nuevosErrores.idsAlimentos =
         "No puedes agregar un mismo alimento más de una vez.";
     }
 
-    setErrores(nuevosErrores);
+    setErroresLocales(nuevosErrores);
 
     return Object.keys(nuevosErrores).length === 0;
   };
 
-  // ============================================================
-  // GUARDAR CAMBIOS
-  // ============================================================
-
+  // Enviar al backend los cambios del menú manual.
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    setError("");
+    if (guardando) return;
+
+    limpiarErrorGuardar();
 
     if (!validarFormulario()) return;
 
@@ -202,23 +240,16 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
         state: { actualizar: true },
       });
     } catch (err) {
-      setError(
-        err.response?.data?.mensaje ||
-        err.response?.data?.detail ||
-        "No se pudieron guardar los cambios del menú."
-      );
+      manejarErrorGuardar(err);
     } finally {
       setGuardando(false);
     }
   };
 
-  // ============================================================
-  // INTERFAZ
-  // ============================================================
-
+  // Mostrar el estado de carga.
   if (cargando) {
     return (
-      <div className="flex justify-center items-center py-12">
+      <div className="flex items-center justify-center py-12">
         <p className="text-surface-muted">
           Cargando información del menú...
         </p>
@@ -226,15 +257,43 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
     );
   }
 
-  return (
-    <div className="max-w-4xl mx-auto space-y-6">
+  // Mostrar el error de carga con opción para reintentar.
+  if (errorCarga) {
+    return (
+      <div className="mx-auto max-w-4xl">
+        <Card className="space-y-4 p-6">
+          <h2 className="text-lg font-semibold text-surface-primary">
+            No se pudieron cargar los alimentos
+          </h2>
 
-      {/* Encabezado */}
+          <ApiError
+            mensaje={errorCarga.mensaje}
+            onRetry={() =>
+              setIntentoCarga((actual) => actual + 1)
+            }
+          />
+
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => navigate(-1)}
+          >
+            Volver
+          </Button>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6">
+
+      {/* Encabezado y navegación */}
       <div>
         <button
           type="button"
           onClick={() => navigate(-1)}
-          className="text-sm text-health-700 hover:underline mb-3"
+          className="mb-3 text-sm text-health-700 hover:underline"
         >
           ← Volver
         </button>
@@ -243,28 +302,23 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
           Editar menú manual
         </h1>
 
-        <p className="text-sm text-surface-muted mt-1">
+        <p className="mt-1 text-sm text-surface-muted">
           Modifica el nombre y los alimentos que componen el menú.
         </p>
 
-        <p className="text-sm text-surface-muted mt-2">
+        <p className="mt-2 text-sm text-surface-muted">
           Dieta:{" "}
           <strong>
-            {menu?.nombre_dieta || dieta?.nombre_dieta || menu?.id_dieta}
+            {menu?.nombre_dieta ||
+              dieta?.nombre_dieta ||
+              menu?.id_dieta}
           </strong>
         </p>
       </div>
 
-      {/* Error general */}
-      {error && (
-        <div className="p-4 rounded-lg bg-status-error/10 text-status-error">
-          {error}
-        </div>
-      )}
-
       <form onSubmit={handleSubmit} className="space-y-6">
 
-        {/* Información general */}
+        {/* Información general del menú */}
         <Card>
           <div className="space-y-4">
             <h2 className="text-lg font-semibold text-surface-primary">
@@ -275,14 +329,17 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
               label="Nombre del menú"
               name="nombreMenu"
               value={nombreMenu}
-              onChange={(e) => setNombreMenu(e.target.value)}
+              onChange={handleNombreChange}
               placeholder="Nombre del menú"
-              error={errores.nombreMenu}
+              error={
+                erroresLocales.nombreMenu ||
+                erroresCampos.nombre_menu
+              }
             />
           </div>
         </Card>
 
-        {/* Restricciones de la dieta */}
+        {/* Restricciones heredadas de la dieta */}
         <Card>
           <div className="space-y-3">
             <div>
@@ -290,7 +347,7 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
                 Restricciones de la dieta
               </h2>
 
-              <p className="text-sm text-surface-muted mt-1">
+              <p className="mt-1 text-sm text-surface-muted">
                 Los alimentos con cantidad mínima mayor que cero
                 deben permanecer en el menú.
               </p>
@@ -312,7 +369,7 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
                           {restriccion.alimento?.nombre_alimento}
                         </p>
 
-                        <p className="text-xs text-surface-muted mt-1">
+                        <p className="mt-1 text-xs text-surface-muted">
                           Mínimo: {restriccion.cantidad_minima}
                           {" · "}
                           Máximo: {restriccion.cantidad_maxima}
@@ -340,7 +397,7 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
           </div>
         </Card>
 
-        {/* Selector de alimentos */}
+        {/* Selección de alimentos que componen el menú */}
         <Card>
           <div className="space-y-4">
             <div>
@@ -348,7 +405,7 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
                 Composición del menú
               </h2>
 
-              <p className="text-sm text-surface-muted mt-1">
+              <p className="mt-1 text-sm text-surface-muted">
                 Selecciona los alimentos que formarán parte del menú.
               </p>
             </div>
@@ -357,19 +414,23 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
               alimentos={alimentos}
               restricciones={restricciones}
               idsSeleccionados={idsAlimentos}
-              onChange={setIdsAlimentos}
+              onChange={handleAlimentosChange}
             />
 
-            {errores.idsAlimentos && (
-              <p className="text-sm text-status-error">
-                {errores.idsAlimentos}
-              </p>
+            {erroresLocales.idsAlimentos && (
+              <FieldError mensaje={erroresLocales.idsAlimentos} />
             )}
+
+            <FieldError mensaje={erroresCampos.ids_alimentos} />
+            <FieldError mensaje={erroresCampos.restricciones} />
           </div>
         </Card>
 
-        {/* Acciones */}
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
+        {/* Errores generales devueltos por el backend */}
+        <ApiError mensaje={errorGuardar?.mensaje} />
+
+        {/* Acciones del formulario */}
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <Button
             type="button"
             variant="secondary"
@@ -383,10 +444,11 @@ export const MenuManualEditForm = ({ menu, dieta }) => {
             type="submit"
             disabled={guardando}
           >
-            {guardando ? "Guardando cambios..." : "Guardar cambios"}
+            {guardando
+              ? "Guardando cambios..."
+              : "Guardar cambios"}
           </Button>
         </div>
-
       </form>
     </div>
   );
