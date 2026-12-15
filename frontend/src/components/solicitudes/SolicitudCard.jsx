@@ -37,8 +37,10 @@ const estadosSolicitud = {
 
 export const SolicitudCard = ({
   solicitud,
-  usuarioId,
+  esRecibida,
   onAtender,
+  onAtenderRevalorizacion,
+  atendiendo = false,
 }) => {
   const {
     id_solicitud,
@@ -51,16 +53,13 @@ export const SolicitudCard = ({
     descripcion,
   } = solicitud;
 
-  const esRecibida =
-    Number(destinatario?.id_usuario) === Number(usuarioId);
-
   const tipoInfo = tiposSolicitud[tipo] || {
-    label: tipo,
+    label: tipo || "Tipo no disponible",
     color: "bg-gray-100 text-gray-700",
   };
 
   const estadoInfo = estadosSolicitud[estado] || {
-    label: estado,
+    label: estado || "Estado desconocido",
     color: "bg-gray-100 text-gray-700",
   };
 
@@ -73,6 +72,13 @@ export const SolicitudCard = ({
         minute: "2-digit",
       })
     : "Fecha no disponible";
+
+  // Solo las solicitudes recibidas y pendientes pueden atenderse.
+  const puedeAtender =
+    esRecibida && estado === "pendiente";
+
+  const esSolicitudNutricionista = tipo === "nutricionista";
+  const esSolicitudRevalorizacion = tipo === "revalorizacion";
 
   return (
     <Card className="flex flex-col gap-4">
@@ -138,17 +144,40 @@ export const SolicitudCard = ({
         </span>
       </div>
 
-      {/* Acción para el destinatario */}
-      {esRecibida && estado === "pendiente" && onAtender && (
-        <div className="flex justify-end border-t border-gray-100 pt-3">
-          <button
-            type="button"
-            onClick={() => onAtender(id_solicitud)}
-            className="rounded-lg bg-health-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-health-700"
-          >
-            Atender solicitud
-          </button>
-        </div>
+      {/* Acciones según el tipo de solicitud */}
+      {puedeAtender && (
+        <>
+          {/* Solicitud entre nutricionistas */}
+          {esSolicitudNutricionista && (
+            <div className="flex justify-end border-t border-gray-100 pt-3">
+              <button
+                type="button"
+                onClick={() => onAtender?.(id_solicitud)}
+                disabled={atendiendo}
+                className="rounded-lg bg-health-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-health-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {atendiendo
+                  ? "Atendiendo..."
+                  : "Marcar como atendida"}
+              </button>
+            </div>
+          )}
+
+          {/* Solicitud de revalorización */}
+          {esSolicitudRevalorizacion && (
+            <div className="flex justify-end border-t border-gray-100 pt-3">
+              <button
+                type="button"
+                onClick={() =>
+                  onAtenderRevalorizacion?.(id_solicitud)
+                }
+                className="rounded-lg bg-purple-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-purple-700"
+              >
+                Atender
+              </button>
+            </div>
+          )}
+        </>
       )}
     </Card>
   );

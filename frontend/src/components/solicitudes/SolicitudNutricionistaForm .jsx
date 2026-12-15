@@ -6,6 +6,7 @@ import { Button } from "../Button";
 export const SolicitudNutricionistaForm = ({
   destinatarios = [],
   onSubmit,
+  onCancel,
   cargando = false,
   error = "",
 }) => {
@@ -144,17 +145,24 @@ export const SolicitudNutricionistaForm = ({
           </div>
         )}
 
-        {/* Enviar */}
-        <div className="flex justify-end">
-          <div className="flex justify-end">
-            <Button
-              type="submit"
-              variant="health"
-              disabled={cargando || destinatarios.length === 0}
-            >
-              {cargando ? "Enviando..." : "Enviar solicitud"}
-            </Button>
-          </div>
+        {/* Acciones */}
+        <div className="flex justify-end gap-3">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={onCancel}
+            disabled={cargando}
+          >
+            Cancelar
+          </Button>
+
+          <Button
+            type="submit"
+            variant="health"
+            disabled={cargando || destinatarios.length === 0}
+          >
+            {cargando ? "Enviando..." : "Enviar solicitud"}
+          </Button>
         </div>
       </form>
     </Card>

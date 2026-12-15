@@ -1,106 +1,170 @@
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { useAuth } from "../../hooks/useAuth"; 
-import { obtenerSolicitudes,atenderSolicitud } from "../../services/solicitudService"; 
+import { useAuth } from "../../hooks/useAuth";
+
+import {
+  obtenerSolicitudes,
+  atenderSolicitud,
+  crearSolicitudNutricionista,
+} from "../../services/solicitudService";
+
+import { obtenerNutricionistas } from "../../services/userService";
 
 import { SolicitudCard } from "../../components/solicitudes/SolicitudCard";
+import { SolicitudNutricionistaForm } from "../../components/solicitudes/SolicitudNutricionistaForm ";
 import { Card } from "../../components/Card";
 
 export const NutritionistRequests = () => {
- const { user } = useAuth();
-  const userId  = user.id_usuario;
-  console.log(userId)
+  const { user } = useAuth();
+  const userId = user?.id_usuario;
 
+  // Datos.
   const [solicitudes, setSolicitudes] = useState([]);
+  const [destinatarios, setDestinatarios] = useState([]);
+
+  // Pestañas y filtros.
   const [pestanaActiva, setPestanaActiva] = useState("recibidas");
   const [filtroEstado, setFiltroEstado] = useState("todos");
 
+  // Estados de carga.
   const [cargando, setCargando] = useState(true);
+  const [cargandoDestinatarios, setCargandoDestinatarios] = useState(true);
   const [solicitudAtendiendo, setSolicitudAtendiendo] = useState(null);
+  const [enviandoSolicitud, setEnviandoSolicitud] = useState(false);
+
+  // Visibilidad del formulario.
+  const [mostrarFormulario, setMostrarFormulario] = useState(false);
+
+  // Mensajes.
   const [error, setError] = useState("");
+  const [errorFormulario, setErrorFormulario] = useState("");
   const [mensajeExito, setMensajeExito] = useState("");
 
- 
-   
+  // Obtiene el mensaje de error devuelto por el backend.
+  const obtenerMensajeError = (
+    error,
+    mensajePredeterminado
+  ) =>
+    error.response?.data?.mensaje ||
+    error.response?.data?.detail ||
+    mensajePredeterminado;
+
   // Carga las solicitudes del usuario autenticado.
-  const cargarSolicitudes = useCallback(async () => {
+  const cargarSolicitudes = useCallback(async (estaActivo = () => true) => {
     try {
-      setCargando(true);
-      setError("");
+      if (estaActivo()) {
+        setCargando(true);
+        setError("");
+      }
 
       const datos = await obtenerSolicitudes();
-     
 
-
-      setSolicitudes(Array.isArray(datos) ? datos : []);
+      if (estaActivo()) {
+        setSolicitudes(Array.isArray(datos) ? datos : []);
+      }
     } catch (error) {
-      setError(
-        error.response?.data?.mensaje ||
-        error.response?.data?.detail ||
-        "No se pudieron cargar las solicitudes."
-      );
+      if (estaActivo()) {
+        setError(
+          obtenerMensajeError(
+            error,
+            "No se pudieron cargar las solicitudes."
+          )
+        );
+      }
     } finally {
-      setCargando(false);
+      if (estaActivo()) {
+        setCargando(false);
+      }
     }
   }, []);
- 
 
+  // Carga las solicitudes y los destinatarios disponibles.
   useEffect(() => {
     let componenteActivo = true;
 
-    const cargar = async () => {
+    const cargarDatos = async () => {
+      await cargarSolicitudes(() => componenteActivo);
+    };
+
+    const cargarDestinatarios = async () => {
       try {
-        const datos = await obtenerSolicitudes();
+        setCargandoDestinatarios(true);
+
+        const datos = await obtenerNutricionistas();
 
         if (componenteActivo) {
-          setSolicitudes(Array.isArray(datos) ? datos : []);
-          setError("");
+          // Excluye al usuario autenticado de los destinatarios.
+          const disponibles = Array.isArray(datos)
+            ? datos.filter(
+                (usuario) =>
+                  Number(usuario.id_usuario) !== Number(userId)
+              )
+            : [];
+
+          setDestinatarios(disponibles);
         }
       } catch (error) {
         if (componenteActivo) {
-          setError(
-            error.response?.data?.mensaje ||
-            error.response?.data?.detail ||
-            "No se pudieron cargar las solicitudes."
+          setErrorFormulario(
+            obtenerMensajeError(
+              error,
+              "No se pudieron cargar los destinatarios."
+            )
           );
         }
       } finally {
         if (componenteActivo) {
-          setCargando(false);
+          setCargandoDestinatarios(false);
         }
       }
     };
 
-    cargar();
+    cargarDatos();
+    cargarDestinatarios();
 
     return () => {
       componenteActivo = false;
     };
-  }, []);
+  }, [cargarSolicitudes, userId]);
 
   // Separa las solicitudes recibidas y enviadas.
+  const solicitudesRecibidas = useMemo(
+    () =>
+      solicitudes.filter(
+        (solicitud) =>
+          Number(solicitud.destinatario?.id_usuario) === Number(userId)
+      ),
+    [solicitudes, userId]
+  );
+
+  const solicitudesEnviadas = useMemo(
+    () =>
+      solicitudes.filter(
+        (solicitud) =>
+          Number(solicitud.remitente?.id_usuario) === Number(userId)
+      ),
+    [solicitudes, userId]
+  );
+
+  // Aplica los filtros de pestaña y estado.
   const solicitudesFiltradas = useMemo(() => {
-    if (!userId) return [];
+    const base =
+      pestanaActiva === "recibidas"
+        ? solicitudesRecibidas
+        : solicitudesEnviadas;
 
-    return solicitudes.filter((solicitud) => {
-      const esRecibida =
-        Number(solicitud.destinatario?.id_usuario) === Number(userId);
-
-      const esEnviada =
-        Number(solicitud.remitente?.id_usuario) === Number(userId);
-
-      const coincidePestana =
-        pestanaActiva === "recibidas"
-          ? esRecibida
-          : esEnviada;
-
-      const coincideEstado =
+    return base.filter(
+      (solicitud) =>
         filtroEstado === "todos" ||
-        solicitud.estado === filtroEstado;
-
-      return coincidePestana && coincideEstado;
-    });
-  }, [solicitudes, userId, pestanaActiva, filtroEstado]);
+        solicitud.estado === filtroEstado
+    );
+  }, [
+    solicitudesRecibidas,
+    solicitudesEnviadas,
+    pestanaActiva,
+    filtroEstado,
+  ]);
 
   // Atiende una solicitud entre nutricionistas.
   const handleAtenderSolicitud = async (idSolicitud) => {
@@ -116,26 +180,57 @@ export const NutritionistRequests = () => {
       await cargarSolicitudes();
     } catch (error) {
       setError(
-        error.response?.data?.mensaje ||
-        error.response?.data?.detail ||
-        "No se pudo atender la solicitud."
+        obtenerMensajeError(
+          error,
+          "No se pudo atender la solicitud."
+        )
       );
     } finally {
       setSolicitudAtendiendo(null);
     }
   };
 
-  const solicitudesRecibidas = solicitudes.filter(
-    (solicitud) =>
-      Number(solicitud.destinatario?.id_usuario) === Number(userId)
-  );
+  // Crea una solicitud de menú o alimento.
+  const handleCrearSolicitud = async (datosSolicitud) => {
+    try {
+      setEnviandoSolicitud(true);
+      setErrorFormulario("");
+      setMensajeExito("");
+      setError("");
 
+      await crearSolicitudNutricionista(
+        datosSolicitud.id_destinatario,
+        datosSolicitud.tipo,
+        datosSolicitud.descripcion
+      );
 
-  const solicitudesEnviadas = solicitudes.filter(
-    (solicitud) =>
-      Number(solicitud.remitente?.id_usuario) === Number(userId)
-  );
-   
+      // Cierra el formulario y muestra las solicitudes enviadas.
+      setMostrarFormulario(false);
+      setPestanaActiva("enviadas");
+      setFiltroEstado("todos");
+
+      setMensajeExito("La solicitud se envió correctamente.");
+
+      // Actualiza el listado.
+      await cargarSolicitudes();
+    } catch (error) {
+      setErrorFormulario(
+        obtenerMensajeError(
+          error,
+          "No se pudo enviar la solicitud."
+        )
+      );
+    } finally {
+      setEnviandoSolicitud(false);
+    }
+  };
+
+  // Abre o cierra el formulario.
+  const handleMostrarFormulario = () => {
+    setMostrarFormulario((prev) => !prev);
+    setErrorFormulario("");
+    setMensajeExito("");
+  };
 
   const pendientes = solicitudesRecibidas.filter(
     (solicitud) => solicitud.estado === "pendiente"
@@ -144,15 +239,39 @@ export const NutritionistRequests = () => {
   return (
     <div className="space-y-6">
       {/* Encabezado */}
-      <div>
-        <h1 className="text-2xl font-bold text-content">
-          Solicitudes
-        </h1>
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold text-content">
+            Solicitudes
+          </h1>
 
-        <p className="mt-1 text-sm text-gray-500">
-          Gestiona las solicitudes recibidas y consulta las que has enviado.
-        </p>
+          <p className="mt-1 text-sm text-gray-500">
+            Gestiona las solicitudes recibidas y consulta las que has enviado.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleMostrarFormulario}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-health-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-health-700"
+        >
+          <span className="text-lg leading-none">
+            {mostrarFormulario ? "−" : "+"}
+          </span>
+          {mostrarFormulario ? "Cerrar formulario" : "Nueva solicitud"}
+        </button>
       </div>
+
+      {/* Formulario de nueva solicitud */}
+      {mostrarFormulario && (
+        <SolicitudNutricionistaForm
+          destinatarios={destinatarios}
+          onSubmit={handleCrearSolicitud}
+          onCancel={handleMostrarFormulario}
+          cargando={enviandoSolicitud || cargandoDestinatarios}
+          error={errorFormulario}
+        />
+      )}
 
       {/* Resumen */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -164,7 +283,9 @@ export const NutritionistRequests = () => {
         </Card>
 
         <Card>
-          <p className="text-sm text-gray-500">Pendientes de atención</p>
+          <p className="text-sm text-gray-500">
+            Pendientes de atención
+          </p>
           <p className="mt-1 text-2xl font-bold text-amber-600">
             {pendientes}
           </p>
@@ -227,6 +348,7 @@ export const NutritionistRequests = () => {
           <option value="todos">Todos los estados</option>
           <option value="pendiente">Pendientes</option>
           <option value="atendida">Atendidas</option>
+          <option value="rechazada">Rechazadas</option>
         </select>
       </div>
 
@@ -256,8 +378,11 @@ export const NutritionistRequests = () => {
               key={solicitud.id_solicitud}
               solicitud={solicitud}
               usuarioId={userId}
+              esRecibida={pestanaActiva === "recibidas"}
               onAtender={handleAtenderSolicitud}
-              atendiendo={solicitudAtendiendo === solicitud.id_solicitud}
+              atendiendo={
+                solicitudAtendiendo === solicitud.id_solicitud
+              }
             />
           ))}
         </div>
