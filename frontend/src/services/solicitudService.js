@@ -54,3 +54,13 @@ export const crearSolicitudNutricionista = async (
 
   return data;
 };
+
+export const atenderSolicitud = async (id, datos = null) => {
+  const ruta = `/solicitudes/${id}/atender`;
+
+  const respuesta = datos
+    ? await api.post(ruta, datos)
+    : await api.post(ruta);
+
+  return respuesta.data;
+};
