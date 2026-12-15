@@ -15,8 +15,6 @@ import {
 } from '../data/mockData';
 import { api } from './api';
 
-import { obtenerTodasLasDietas } from './dietService';
-
 
 const SIMULATED_LATENCY_MS = 250; // retardo artificial para probar el estado "cargando"
 
