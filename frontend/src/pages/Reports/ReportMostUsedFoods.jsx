@@ -49,13 +49,15 @@ const COLUMNS = [
     label: 'Alimento',
     getText: (row) => row.nombre_alimento,
   },
-  {
-    key: 'nivel_calorico',
-    label: 'Nivel calórico',
-    getText: (row) =>
-      CALORIC_LABELS[row.nivel_calorico] ??
-      row.nivel_calorico,
-  },
+{
+  key: 'nivel_calorico',
+  label: 'Nivel calórico',
+  getText: (row) =>
+    CALORIC_LABELS[row.nivel_calorico] ??
+    row.nivel_calorico,
+  sortValue: (row) =>
+    ({ bajo: 1, medio: 2, alto: 3 })[row.nivel_calorico] ?? NaN,
+},
   {
     key: 'grupo',
     label: 'Grupo nutricional',

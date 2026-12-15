@@ -102,10 +102,11 @@ const LEVEL_COLUMNS = [
     key: 'level',
     label: 'Nivel calórico',
     getText: (row) => formatLevel(row.level),
+    sortValue: (row) =>
+      ({ bajo: 1, medio: 2, alto: 3 })[row.level] ?? NaN,
   },
   ...CONSUMPTION_COLUMNS,
 ];
-
 // Tabla de desempeño individual por alimento.
 const FOOD_COLUMNS = [
   {
@@ -114,10 +115,12 @@ const FOOD_COLUMNS = [
     getText: (row) => row.name,
   },
   {
-    key: 'level',
-    label: 'Nivel calórico',
-    getText: (row) => formatLevel(row.level),
-  },
+  key: 'level',
+  label: 'Nivel calórico',
+  getText: (row) => formatLevel(row.level),
+  sortValue: (row) =>
+    ({ bajo: 1, medio: 2, alto: 3 })[row.level] ?? NaN,
+},
   {
     key: 'calories',
     label: 'Calorías (kcal)',

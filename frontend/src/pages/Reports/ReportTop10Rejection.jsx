@@ -68,13 +68,16 @@ const COLUMNS = [
     getText: (row) =>
       row.nombre_alimento,
   },
-  {
-    key: 'nivel_calorico',
-    label: 'Nivel calórico',
+ {
+  key: 'nivel_calorico',
+  label: 'Nivel calórico',
 
-    getText: (row) =>
-      formatCaloricLevel(row.nivel_calorico),
-  },
+  getText: (row) =>
+    formatCaloricLevel(row.nivel_calorico),
+
+  sortValue: (row) =>
+    ({ bajo: 1, medio: 2, alto: 3 })[row.nivel_calorico] ?? NaN,
+},
   {
     key: 'nutricionista_creador',
     label: 'Nutricionista creador',

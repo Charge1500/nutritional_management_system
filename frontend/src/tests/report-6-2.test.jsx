@@ -791,6 +791,54 @@ describe('Reporte 6.2 - Estadísticas y tabla', () => {
 
 describe('Reporte 6.2 - Ordenamiento', () => {
 
+  it('ordena los niveles calóricos según su valor nutricional', async () => {
+  renderReport();
+
+  await waitForResults();
+
+  const button = within(
+    screen.getByRole('table')
+  ).getByRole('button', {
+    name: 'Nivel calórico',
+  });
+
+  const getLevels = () =>
+    getRows().map(
+      (row) =>
+        within(row).getAllByRole('cell')[2].textContent
+    );
+
+  fireEvent.click(button);
+
+  expect(getLevels()).toEqual([
+    'Bajo',
+    'Bajo',
+    'Medio',
+    'Medio',
+    'Medio',
+    'Medio',
+    'Medio',
+    'Medio',
+    'Alto',
+    'Alto',
+  ]);
+
+  fireEvent.click(button);
+
+  expect(getLevels()).toEqual([
+    'Alto',
+    'Alto',
+    'Medio',
+    'Medio',
+    'Medio',
+    'Medio',
+    'Medio',
+    'Medio',
+    'Bajo',
+    'Bajo',
+  ]);
+});
+
   it('ordena los alimentos alfabéticamente', async () => {
     renderReport();
 

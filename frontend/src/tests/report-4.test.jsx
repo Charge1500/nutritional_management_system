@@ -1529,6 +1529,82 @@ describe('Reporte 4 - Carga y manejo de errores', () => {
 
 describe('Reporte 4 - Ordenamiento', () => {
 
+  it('ordena las categorías calóricas de menor a mayor y viceversa', async () => {
+  const user = userEvent.setup();
+
+  renderReport();
+
+  await selectMenu(user);
+
+  await waitForResults();
+
+  const button = within(
+    getLevelTable()
+  ).getByRole('button', {
+    name: 'Nivel calórico',
+  });
+
+  await user.click(button);
+
+  expect(
+    getTableNames(getLevelTable())
+  ).toEqual([
+    'Bajo',
+    'Medio',
+    'Alto',
+  ]);
+
+  await user.click(button);
+
+  expect(
+    getTableNames(getLevelTable())
+  ).toEqual([
+    'Alto',
+    'Medio',
+    'Bajo',
+  ]);
+});
+ 
+it('ordena los alimentos según su nivel calórico', async () => {
+  const user = userEvent.setup();
+
+  renderReport();
+
+  await selectMenu(user);
+
+  await waitForResults();
+
+  const table = getFoodTable();
+
+  const button = within(table).getByRole('button', {
+    name: 'Nivel calórico',
+  });
+
+  const getLevels = () =>
+    within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) =>
+        within(row).getAllByRole('cell')[1].textContent
+      );
+
+  await user.click(button);
+
+  expect(getLevels()).toEqual([
+    'Bajo',
+    'Medio',
+    'Alto',
+  ]);
+
+  await user.click(button);
+
+  expect(getLevels()).toEqual([
+    'Alto',
+    'Medio',
+    'Bajo',
+  ]);
+});
+
   it('ordena numéricamente los niveles calóricos', async () => {
     const user = userEvent.setup();
 

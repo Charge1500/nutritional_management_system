@@ -832,6 +832,53 @@ describe('Reporte 2 - Ordenamiento y exportación', () => {
       'Guayaba',
     ]);
   });
+  it('ordena los niveles calóricos según su valor nutricional', async () => {
+  const user = userEvent.setup();
+
+  renderReport();
+
+  await selectDiet(user);
+
+  const table = await screen.findByRole('table');
+
+  const button = within(table).getByRole('button', {
+    name: 'Nivel calórico',
+  });
+
+  const getLevels = () =>
+    within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) =>
+        within(row).getAllByRole('cell')[1].textContent
+      );
+
+  const levelOrder = {
+    Bajo: 1,
+    Medio: 2,
+    Alto: 3,
+  };
+
+  const initialLevels = getLevels();
+
+  expect(new Set(initialLevels).size).toBeGreaterThan(1);
+
+  await user.click(button);
+
+  expect(getLevels()).toEqual(
+    [...initialLevels].sort(
+      (a, b) => levelOrder[a] - levelOrder[b]
+    )
+  );
+
+  await user.click(button);
+
+  expect(getLevels()).toEqual(
+    [...initialLevels].sort(
+      (a, b) => levelOrder[b] - levelOrder[a]
+    )
+  );
+});
 
   it('ordena numéricamente las apariciones', async () => {
     const user = userEvent.setup();
