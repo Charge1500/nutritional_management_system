@@ -153,6 +153,14 @@ def test_requests_are_listed_for_sender_and_recipient_only(client):
     assert ids(elena)[0] == nueva  # la más reciente va primero
 
 
+def test_admin_can_list_all_requests(client):
+    nueva = pedir_revalorizacion(client, login(client, BRUNO)).json()["id_solicitud"]
+
+    respuesta = client.get("/api/v1/solicitudes", headers=login(client, ADMIN))
+    assert respuesta.status_code == 200, respuesta.text
+    assert nueva in [solicitud["id_solicitud"] for solicitud in respuesta.json()]
+
+
 def test_seed_requests_are_visible_to_their_users(client):
     # Solicitud 4 del seed: Elena (3) pide un menú al jefe (2).
     del_jefe = client.get("/api/v1/solicitudes?recibidas=true&tipo=nutricionista", headers=login(client, JEFE)).json()
