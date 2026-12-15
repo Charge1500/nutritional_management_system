@@ -58,7 +58,11 @@ const SESSION_USERS = {
   },
 };
 
-// Permite comprobar la URL sin depender del contenido de cada página.
+/// <summary>
+/// Componente sonda que expone la ruta actual (location.pathname) en el DOM.
+/// Permite a las pruebas verificar redirecciones sin depender del contenido
+/// visual de cada página, lo que hace los tests resilientes a cambios de UI.
+/// </summary>
 const RouteProbe = () => {
   const location = useLocation();
 
@@ -69,7 +73,11 @@ const RouteProbe = () => {
   );
 };
 
-// Permite comprobar que useAuth conserva el rol recibido del backend.
+/// <summary>
+/// Componente sonda que expone el rol del usuario autenticado desde useAuth.
+/// Verifica que el contexto conserva exactamente el rol recibido del backend
+/// y que no lo transforma durante el flujo de login.
+/// </summary>
 const AuthProbe = () => {
   const { user } = useAuth();
 
@@ -80,6 +88,13 @@ const AuthProbe = () => {
   );
 };
 
+/// <summary>
+/// Renderiza la app completa (AuthProvider + AppRoutes) en la ruta indicada,
+/// junto con las sondas RouteProbe y AuthProbe. Envuelve todo en MemoryRouter
+/// para controlar la navegación en memoria.
+/// </summary>
+/// <param name="path">Ruta inicial, p. ej. '/admin' o '/login'.</param>
+/// <returns>Resultado de render de Testing Library.</returns>
 const renderAt = (path) =>
   render(
     <MemoryRouter initialEntries={[path]}>
@@ -91,6 +106,14 @@ const renderAt = (path) =>
     </MemoryRouter>,
   );
 
+/// <summary>
+/// Inyecta una sesión válida en localStorage con las claves que useAuth lee
+/// (JWT + usuario). Lanza si el rol no existe en SESSION_USERS para detectar
+/// errores de tipeo en las pruebas.
+/// </summary>
+/// <param name="rol">Rol de sesión (paciente|nutricionista|jefe|admin).</param>
+/// <returns>Objeto usuario que se guardó.</returns>
+/// <exception cref="Error">Si el rol no está definido en SESSION_USERS.</exception>
 const setSession = (rol) => {
   const sessionUser = SESSION_USERS[rol];
 
@@ -111,6 +134,11 @@ const setSession = (rol) => {
   return sessionUser;
 };
 
+/// <summary>
+/// Espera a que RouteProbe muestre la ruta esperada. Usa waitFor porque las
+/// redirecciones ocurren tras efectos (Navigate) y son asíncronas.
+/// </summary>
+/// <param name="expectedPath">Pathname esperado.</param>
 const expectPath = async (expectedPath) => {
   await waitFor(() => {
     expect(
@@ -119,6 +147,11 @@ const expectPath = async (expectedPath) => {
   });
 };
 
+/// <summary>
+/// Espera a que AuthProbe muestre el rol esperado. Verifica que useAuth
+/// mantiene el rol correcto tras la navegación.
+/// </summary>
+/// <param name="expectedRole">Rol esperado (string).</param>
 const expectRole = async (expectedRole) => {
   await waitFor(() => {
     expect(
@@ -127,6 +160,13 @@ const expectRole = async (expectedRole) => {
   });
 };
 
+/// <summary>
+/// Suite de protección y navegación por rol.
+/// Verifica: sin sesión → login; paciente no entra a /admin ni /reportes;
+/// admin entra a /admin/usuarios; nutricionista entra a sus menús;
+/// sesiones corruptas, con rol inventado o rol heredado ("toString") se
+/// descartan y limpian localStorage; URL desconocida sin sesión → login.
+/// </summary>
 describe('Protección y navegación por rol', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -230,6 +270,13 @@ describe('Protección y navegación por rol', () => {
   });
 });
 
+/// <summary>
+/// Suite de login vía API simulada.
+/// Verifica: identificador numérico y correo como identificadores; el rol
+/// recibido del backend se conserva; contraseñas no se persisten; errores
+/// CREDENCIALES_INVALIDAS y CUENTA_PENDIENTE se muestran sin crear sesión;
+/// sesión activa en /login redirige al dashboard del rol.
+/// </summary>
 describe('Inicio de sesión mediante la API', () => {
   beforeEach(() => {
     localStorage.clear();
