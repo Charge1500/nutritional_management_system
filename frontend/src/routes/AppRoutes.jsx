@@ -40,7 +40,7 @@ import { AdminUserForm } from '../pages/Admin/AdminUserForm';
 import { AdminDuplicateFoods } from '../pages/Admin/AdminDuplicateFoods';
 import { AdminPendingAccounts } from '../pages/Admin/AdminPendingAccounts';
 import NutritionistRequests from '../pages/Solicitudes/NutritionistRequests';
-
+import { AdminRequests } from '../pages/Admin/AdminRequests';
 // Componente temporal: cada *compañero* lo sustituye por su página real
 const Placeholder = ({ title }) => (
   <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
@@ -111,7 +111,7 @@ export function AppRoutes() {
             <Route path="/admin/usuarios/:id/editar" element={<AdminUserForm />} />
               <Route path="/admin/usuarios/pendientes" element={<AdminPendingAccounts />} />
            <Route path="/admin/alimentos" element={<AdminDuplicateFoods />} />
-            <Route path="/admin/solicitudes" element={<Placeholder title="Auditoría de Solicitudes" />} />
+            <Route path="/admin/solicitudes" element={<AdminRequests />} />
           </Route>
 
           {/* Ruta compartida por varios roles */}
