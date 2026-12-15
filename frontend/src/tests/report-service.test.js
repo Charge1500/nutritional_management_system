@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { getReviewerOptions } from '../services/reportService';
 
 // Simular el cliente HTTP sin necesitar FastAPI durante los tests
 vi.mock('../services/api', () => ({
@@ -10,6 +11,11 @@ vi.mock('../services/api', () => ({
 import { api } from '../services/api';
 import { getDietOptions } from '../services/reportService';
 
+/// <summary>
+/// Pruebas unitarias de getDietOptions con api.get simulado.
+/// Verifica: consulta con estado=guardado, mapeo a { id: string, name },
+/// no inclusión de campos extra y propagación de errores de FastAPI.
+/// </summary>
 describe('ReportService - Selector de dietas', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -80,5 +86,35 @@ describe('ReportService - Selector de dietas', () => {
         status: 500,
       },
     });
+  });
+
+  it('obtiene como revisor al jefe desde GET /nutricionistas', async () => {
+  api.get.mockResolvedValueOnce({
+    data: [
+      {
+        id_usuario: 3,
+        nombre: 'Elena Torres',
+        email: 'elena@menus.local',
+        rol: 'nutricionista',
+      },
+      {
+        id_usuario: 2,
+        nombre: 'Alberto Cabrera',
+        email: 'alberto@menus.local',
+        rol: 'jefe',
+      },
+    ],
+  });
+
+  const result = await getReviewerOptions();
+
+  expect(api.get).toHaveBeenCalledWith('/nutricionistas');
+
+  expect(result).toEqual([
+    {
+      id: '2',
+      name: 'Alberto Cabrera',
+    },
+    ]);
   });
 });

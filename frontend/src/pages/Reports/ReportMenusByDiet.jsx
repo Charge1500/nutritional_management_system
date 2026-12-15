@@ -7,8 +7,12 @@ import { getDietOptions, getGeneratedMenusByDiet } from '../../services/reportSe
 import { formatDate, formatParameters } from '../../utils/reportFormatters';
 import { exportTableToPdf } from '../../utils/exportToPdf';
 
-// Definición de columnas fuera del componente: así mantiene la misma referencia entre renders
-// getText = texto mostrado y exportado a PDF; sortValue = valor real usado para ordenar
+/// <summary>
+/// Definición de columnas del Reporte 1 (menús generados por dieta).
+/// getText = texto mostrado y exportado a PDF; sortValue = valor real para
+/// ordenar (fecha real para la columna createdAt, no "dd/mm/aaaa").
+/// Se define fuera del componente para mantener referencia estable.
+/// </summary>
 const COLUMNS = [
   { key: 'name', label: 'Menú', getText: (row) => row.name },
   { key: 'creatorName', label: 'Creador', getText: (row) => row.creatorName },
@@ -21,6 +25,12 @@ const COLUMNS = [
   { key: 'parameters', label: 'Parámetros utilizados', getText: (row) => formatParameters(row.parameters) },
 ];
 
+/// <summary>
+/// Página del Reporte 1: menús generados automáticamente para una dieta.
+/// Carga opciones de dietas (getDietOptions) al montar; al seleccionar una
+/// dieta, useReportData invoca getGeneratedMenusByDiet con el ID numérico.
+/// Integra orden por columna (useSortableData) y exportación a PDF.
+/// </summary>
 export function ReportMenusByDiet() {
   const [diets, setDiets] = useState([]); // opciones del selector
   // Las opciones de dietas tienen su propia carga
@@ -60,7 +70,13 @@ export function ReportMenusByDiet() {
         };
   }, []);
 
-  // Gestionar la selección de una dieta
+/// <summary>
+/// Maneja el cambio de dieta en el selector. Convierte el valor del <select>
+/// (string) a número, valida que exista en las opciones cargadas y llama a
+/// load(numericId). Valores vacíos o desconocidos limpian la tabla sin
+/// lanzar petición (evita llamar a la API con ID 0 o con un ID inventado).
+/// </summary>
+/// <param name="event">Evento change del <select>.</param>
   const handleDietChange = (event) => {
       const requestedValue = event.target.value;
       // Si el usuario limpia la selección, no se envía ID 0
@@ -91,6 +107,10 @@ export function ReportMenusByDiet() {
   const selectedDiet = diets.find((diet) => Number(diet.id) === selectedDietId);
   const canExport = !loading && sortedRows.length > 0 && Boolean(selectedDiet); 
 
+/// <summary>
+/// Exporta la tabla actual a PDF. Usa sortedRows (mismo orden visible) y el
+/// nombre de la dieta seleccionada en el subtítulo del PDF.
+/// </summary>
   const handleExport = () => {
     if (!canExport) return; // protección extra además del botón deshabilitado
     exportTableToPdf({

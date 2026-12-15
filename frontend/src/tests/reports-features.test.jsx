@@ -53,7 +53,11 @@ beforeEach(() => {
 });
 
 
-// Guarda la sesión con el formato que utiliza useAuth.
+/// <summary>
+/// Guarda sesión con el formato exacto que espera useAuth (JWT + usuario)
+/// para pruebas de rutas protegidas sin pasar por el login.
+/// </summary>
+/// <param name="user">Objeto usuario con rol válido.</param>
 function saveSession(user) {
   localStorage.setItem(
     TOKEN_STORAGE_KEY,
@@ -66,7 +70,11 @@ function saveSession(user) {
   );
 }
 
-
+/// <summary>
+/// Pruebas de utilidades de reportes: formatDate y formatParameters con
+/// fechas ISO/simples, parámetros legacy, parámetros del backend y valores
+/// vacíos/nulos/primitivos.
+/// </summary>
 describe('Utilidades de Reportes y Seguridad de Formato', () => {
 
   it('formatDate formatea correctamente fechas ISO y fechas simples', () => {
@@ -125,7 +133,10 @@ describe('Utilidades de Reportes y Seguridad de Formato', () => {
   });
 });
 
-
+/// <summary>
+/// Pruebas de servicios de Reportes 1 y 3: mapeo de respuestas, validación
+/// de identificadores numéricos antes de llamar a la API y filtro de jefes.
+/// </summary>
 describe('Servicios de integración de Reportes 1 y 3', () => {
 
   it('consulta las dietas guardadas para el selector', async () => {
@@ -154,27 +165,33 @@ describe('Servicios de integración de Reportes 1 y 3', () => {
     ]);
   });
 
-  it('consulta los revisores mediante GET /revisores', async () => {
-    api.get.mockResolvedValueOnce({
-      data: [
-        {
-          id_usuario: 2,
-          nombre: 'Alberto Cabrera',
-        },
-      ],
-    });
-
-    const result = await getReviewerOptions();
-
-    expect(api.get).toHaveBeenCalledWith('/revisores');
-
-    expect(result).toEqual([
+it('obtiene el jefe desde GET /nutricionistas y lo identifica como revisor', async () => {
+  api.get.mockResolvedValueOnce({
+    data: [
       {
-        id: '2',
-        name: 'Alberto Cabrera',
+        id_usuario: 3,
+        nombre: 'Elena Torres',
+        rol: 'nutricionista',
       },
-    ]);
+      {
+        id_usuario: 2,
+        nombre: 'Alberto Cabrera',
+        rol: 'jefe',
+      },
+    ],
   });
+
+  const result = await getReviewerOptions();
+
+  expect(api.get).toHaveBeenCalledWith('/nutricionistas');
+
+  expect(result).toEqual([
+    {
+      id: '2',
+      name: 'Alberto Cabrera',
+    },
+  ]);
+});
 
   it('consulta el Reporte 1 enviando un identificador numérico', async () => {
     api.get.mockResolvedValueOnce({
@@ -244,10 +261,12 @@ describe('Servicios de integración de Reportes 1 y 3', () => {
     });
 
     expect(result[0]).toEqual({
+      dietName: 'Diabética',
       id: '4',
       name: 'Diabética - Plan base',
       validatedAt: '2026-09-17T11:00:00',
       result: 'aprobado',
+      revisionNumber: 1,
       observations: 'Menú revisado correctamente.',
     });
   });
@@ -265,7 +284,10 @@ describe('Servicios de integración de Reportes 1 y 3', () => {
   });
 });
 
-
+/// <summary>
+/// Pruebas de control de acceso: paciente no entra a /reportes, nutricionista
+/// y admin sí, jefe accede al Reporte 1.
+/// </summary>
 describe('Control de Acceso y Seguridad en Rutas de Reportes', () => {
 
   it('un paciente no puede acceder al Hub de Reportes', async () => {

@@ -7,16 +7,38 @@ import { getReviewerOptions, getMenusValidatedByReviewer } from '../../services/
 import { formatDate } from '../../utils/reportFormatters';
 import { exportTableToPdf } from '../../utils/exportToPdf';
 
-
+/// <summary>
+/// Traducción de códigos de resultado del backend a etiquetas mostrables.
+/// Object.freeze evita mutaciones; getResultLabel usa Object.hasOwn para no
+/// caer en claves heredadas.
+/// </summary>
 const RESULT_LABELS = Object.freeze({ aprobado: 'Aprobado', rechazado: 'Rechazado' });
+
+/// <summary>
+/// Clases Tailwind para la insignia de color según el resultado (aprobado/rechazado).
+/// Si llega un valor desconocido, se aplica la clase gris de fallback.
+/// </summary>
 const RESULT_STYLES = Object.freeze({
   aprobado: 'bg-health-50 text-health-700 border border-health-200',
   rechazado: 'bg-red-50 text-red-700 border border-red-200',
 });
 
-// Devuelve la etiqueta del resultado, o "-" si llega un estado desconocido.
+/// <summary>
+/// Devuelve la etiqueta legible del resultado, o "-" si el valor no está
+/// en RESULT_LABELS.
+/// </summary>
+/// <param name="result">Código de resultado del backend.</param>
+/// <returns>Etiqueta o "-".</returns>
 const getResultLabel = (result) => (Object.hasOwn(RESULT_LABELS, result) ? RESULT_LABELS[result] : '-');
 
+/// <summary>
+/// Definición de columnas de la tabla del Reporte 3.
+/// Cada columna tiene key (identificador para ordenar), label (encabezado),
+/// getText (texto mostrado y exportado a PDF) y opcionalmente sortValue
+/// (valor real para ordenar) y render (celda personalizada en pantalla).
+/// Se define fuera del componente para mantener referencia estable y evitar
+/// re-renders innecesarios en useSortableData.
+/// </summary>
 const COLUMNS = [
   { key: 'name', label: 'Menú', getText: (row) => row.name },
   {
@@ -46,6 +68,13 @@ const COLUMNS = [
   },
 ];
 
+/// <summary>
+/// Página del Reporte 3: menús validados por un revisor.
+/// Carga la lista de revisores al montar y deja al usuario seleccionar uno.
+/// Al seleccionar, delega en useReportData (que invoca
+/// getMenusValidatedByReviewer con el ID numérico del revisor). Combina
+/// useSortableData para orden por columna y exporta a PDF con el orden actual.
+/// </summary>
 export function ReportValidatedMenus() {
   const [reviewers, setReviewers] = useState([]); // opciones del selector
   const [selectedReviewerId, setSelectedReviewerId] = useState(''); // '' = ninguno seleccionado
@@ -62,6 +91,13 @@ export function ReportValidatedMenus() {
     return () => { cancelled = true; };
   }, []);
 
+/// <summary>
+/// Maneja el cambio de revisor en el selector: si el usuario limpia la
+/// selección o el valor no corresponde a un revisor conocido, se limpia la
+/// tabla y se evita la petición (load(null)). Si es válido, se convierte a
+/// número y se pasa a load().
+/// </summary>
+/// <param name="event">Evento change del <select>.</param>
 const handleReviewerChange = (event) => {
     const requestedValue = event.target.value;
     if (requestedValue === '') {
@@ -88,6 +124,11 @@ const handleReviewerChange = (event) => {
  const selectedReviewer = reviewers.find((reviewer) => Number(reviewer.id) === selectedReviewerId);
   const canExport = !loading && sortedRows.length > 0 && Boolean(selectedReviewer);
 
+/// <summary>
+/// Exporta la tabla actual a PDF. Usa el orden visible (sortedRows) y el
+/// nombre del revisor seleccionado en el subtítulo del PDF. Protección
+/// extra además del botón deshabilitado.
+/// </summary>
   const handleExport = () => {
     if (!canExport) return;
     exportTableToPdf({

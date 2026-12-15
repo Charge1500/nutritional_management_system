@@ -1,7 +1,15 @@
 
 import { api } from './api';
 
-// auxiliar para los identificadores numéricos de la API
+/// <summary>
+/// Valida y convierte un identificador numérico de la API.
+/// Lanza si el valor no es entero seguro positivo; detiene la petición antes
+/// de llamar al backend con un id inválido.
+/// </summary>
+/// <param name="id">Identificador recibido (string o number).</param>
+/// <param name="label">Nombre del campo para el mensaje de error.</param>
+/// <returns>Entero positivo.</returns>
+/// <exception cref="Error">Si id no es entero seguro positivo.</exception>
 const toPositiveIntegerId = (id, label) => {
   const numericId = Number(id);
 
@@ -12,6 +20,15 @@ const toPositiveIntegerId = (id, label) => {
   return numericId;
 };
 
+/// <summary>
+/// Comprueba que la respuesta del backend sea un arreglo.
+/// Lanza si el formato no es el esperado; el llamador debe capturar y
+/// mostrar un error de UI.
+/// </summary>
+/// <param name="data">Cuerpo de la respuesta.</param>
+/// <param name="label">Nombre del recurso para el mensaje de error.</param>
+/// <returns>El mismo arreglo.</returns>
+/// <exception cref="Error">Si data no es arreglo.</exception>
 const requireArrayResponse = (data, label) => {
   if (!Array.isArray(data)) {
     throw new Error(`La respuesta del backend para ${label} no tiene el formato esperado.`);
@@ -20,9 +37,12 @@ const requireArrayResponse = (data, label) => {
   return data;
 };
 
-// Obtiene las dietas guardadas desde el backend
-// SELECTOR DE DIETAS
-// GET /dietas?estado=guardado
+/// <summary>
+/// Obtiene las dietas en estado "guardado" para el selector de reportes.
+/// El backend devuelve id_dieta numérico; el selector HTML requiere string,
+/// por eso se convierte aquí.
+/// </summary>
+/// <returns>Promesa con [{ id, name }].</returns>
 export async function getDietOptions() {
   const response = await api.get('/dietas', {
     params: {
@@ -38,22 +58,35 @@ export async function getDietOptions() {
   }));
 }
 
-// Opciones del selector de revisores:
-// SELECTOR DE REVISORES
-// GET /revisores
+/// <summary>
+/// Obtiene los nutricionistas y filtra al rol "jefe" porque es el único
+/// autorizado para revisar menús. GET /nutricionistas devuelve todos los
+/// nutricionistas; el filtro se hace en frontend por simplicidad.
+/// </summary>
+/// <returns>Promesa con [{ id, name }] de revisores autorizados.</returns>
 export async function getReviewerOptions() {
-  const response = await api.get('/revisores');
+  const response = await api.get('/nutricionistas');
 
-  const rows = requireArrayResponse(response.data, 'los revisores');
+  const rows = requireArrayResponse(
+    response.data,
+    'los nutricionistas'
+  );
 
-  return rows.map((revisor) => ({
-    id: String(revisor.id_usuario),
-    name: revisor.nombre,
-  }));
+  return rows
+    .filter((usuario) => usuario.rol === 'jefe')
+    .map((usuario) => ({
+      id: String(usuario.id_usuario),
+      name: usuario.nombre,
+    }));
 }
 
-// REPORTE 1
-// GET /reportes/menus-automaticos?id_dieta=
+/// <summary>
+/// Reporte 1: menús generados automáticamente para una dieta.
+/// GET /reportes/menus-automaticos?id_dieta=
+/// </summary>
+/// <param name="dietId">Identificador de la dieta.</param>
+/// <returns>Promesa con [{ id, name, creatorName, createdAt, parameters }].</returns>
+/// <exception cref="Error">Si dietId no es entero positivo.</exception>
 export async function getGeneratedMenusByDiet(dietId) {
   const numericDietId = toPositiveIntegerId(
     dietId,
@@ -80,8 +113,13 @@ export async function getGeneratedMenusByDiet(dietId) {
   }));
 }
 
-// REPORTE 3
-// GET /reportes/menus-validados?id_revisor=
+/// <summary>
+/// Reporte 3: menús validados por un revisor.
+/// GET /reportes/menus-validados?id_revisor=
+/// </summary>
+/// <param name="reviewerId">Identificador del revisor.</param>
+/// <returns>Promesa con [{ id, name, validatedAt, result, observations }].</returns>
+/// <exception cref="Error">Si reviewerId no es entero positivo.</exception>
 export async function getMenusValidatedByReviewer(reviewerId) {
   const numericReviewerId = toPositiveIntegerId(
     reviewerId,
@@ -100,12 +138,14 @@ export async function getMenusValidatedByReviewer(reviewerId) {
   );
 
   return rows.map((menu) => ({
-    id: String(menu.id_menu),
-    name: menu.nombre_menu,
-    validatedAt: menu.fecha_revision,
-    result: menu.resultado,
-    observations: menu.observaciones ?? '',
-  }));
+  id: String(menu.id_menu),
+  name: menu.nombre_menu,
+  dietName: menu.dieta?.nombre_dieta ?? '—',
+  revisionNumber: menu.num_revision,
+  validatedAt: menu.fecha_revision,
+  result: menu.resultado,
+  observations: menu.observaciones ?? '',
+}));
 }
 
 // ============================================================

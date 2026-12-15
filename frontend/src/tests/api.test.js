@@ -7,7 +7,15 @@ import {api,TOKEN_STORAGE_KEY,USER_STORAGE_KEY,setRedirectToLogin} from '../serv
 
 const originalAdapter = api.defaults.adapter;
 
-// Crea un error HTTP compatible con la respuesta de Axios
+/// <summary>
+/// Crea un error HTTP con la forma que Axios entrega en error.response.
+/// Se usa en pruebas para simular respuestas 401/403 del backend sin
+/// levantar un servidor real.
+/// </summary>
+/// <param name="config">Configuración de la petición (error.config).</param>
+/// <param name="status">Código HTTP.</param>
+/// <param name="codigo">Código de negocio devuelto por FastAPI.</param>
+/// <returns>Error con error.response compatible con Axios.</returns>
 function createHttpError(config, status, codigo) {
     const error = new Error(`Error HTTP ${status}`);
     error.config = config;
@@ -25,13 +33,23 @@ function createHttpError(config, status, codigo) {
     return error;
 }
 
-// Redirección predeterminada para restaurar el interceptor después de cada prueba
+/// <summary>
+/// Redirección por defecto que el interceptor de respuestas restaura
+/// después de cada prueba. Coincide con el comportamiento real de api.js.
+/// </summary>
 const defaultRedirect = () => {
     if (window.location.pathname !== '/login') {
         window.location.replace('/login');
     }
 };
 
+/// <summary>
+/// Suite de pruebas del cliente HTTP Axios.
+/// Verifica: inyección del JWT en rutas protegidas, exclusión de /auth/login,
+/// limpieza de sesión + redirección en 401 protegido, no-limpieza en 401 de
+/// login (credenciales incorrectas) y no-limpieza en 403 (sin permiso).
+/// POST /auth/login es la única ruta pública de autenticación; la activación es POST /pacientes/{id}/activar
+/// </summary>
 describe('Cliente HTTP Axios', () => {
     let redirectMock;
     beforeEach(() => {
@@ -193,4 +211,38 @@ describe('Cliente HTTP Axios', () => {
         ).toBe('token-valido');
         expect(redirectMock).not.toHaveBeenCalled();
     });
+    it('envía el JWT al endpoint administrativo de activación', async () => {
+    localStorage.setItem(
+        TOKEN_STORAGE_KEY,
+        'token-administrador',
+    );
+
+    let requestConfig;
+
+    api.defaults.adapter = async (config) => {
+        requestConfig = config;
+
+        return {
+            data: {
+                id_usuario: 16,
+                nombre: 'Karina Núñez',
+                email: 'karina@menus.local',
+                rol: 'paciente',
+                estado_cuenta: 'activa',
+            },
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+        };
+    };
+
+    await api.post('/pacientes/16/activar', {
+        contrasena: 'clave-inicial',
+    });
+
+    expect(
+        requestConfig.headers.get('Authorization'),
+    ).toBe('Bearer token-administrador');
+});
 });

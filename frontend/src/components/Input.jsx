@@ -1,3 +1,15 @@
+/// <summary>
+/// Input estilizado con label opcional, mensaje de error y tema por contexto,
+/// análogo a Select. Pasa {...props} al <input> nativo para permitir type,
+/// value, onChange, autoComplete, etc. El focus ring cambia entre "health" y
+/// "food" según context.
+/// </summary>
+/// <param name="label">Etiqueta opcional.</param>
+/// <param name="id">ID que conecta label e input vía htmlFor/id.</param>
+/// <param name="type">Tipo HTML del input (default "text").</param>
+/// <param name="error">Si es truthy, pinta borde rojo y muestra el mensaje.</param>
+/// <param name="className">Clases extra para el contenedor.</param>
+/// <param name="context">"health" (default) o "food".</param>
 export const Input = ({
   label,
   id,
