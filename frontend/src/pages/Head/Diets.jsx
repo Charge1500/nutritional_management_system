@@ -1,40 +1,67 @@
+
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { obtenerTodasLasDietas } from "../../services/dietService";
+import { useApiError } from "../../hooks/useApiError";
+
 import { DietCard } from "../../components/nutritionist/DietCard";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import ApiError from "../../components/ApiError";
 
 export const Diets = () => {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [dietas, setDietas] = useState([]);
   const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState("");
+  const [intentoCarga, setIntentoCarga] = useState(0);
 
+  const {
+    error,
+    manejarError,
+    limpiarErrores,
+  } = useApiError();
+
+  // Cargar las dietas.
   useEffect(() => {
+    let componenteActivo = true;
+
     const cargarDietas = async () => {
       try {
         setCargando(true);
-        setError("");
+        limpiarErrores();
 
         const respuesta = await obtenerTodasLasDietas();
 
-        setDietas(respuesta);
-      } catch (error) {
-        setError(
-          error.response?.data?.mensaje ||
-            "No se pudieron cargar las dietas."
-        );
+        if (componenteActivo) {
+          setDietas(respuesta);
+        }
+      } catch (err) {
+        if (!componenteActivo) return;
+
+        manejarError(err);
       } finally {
-        setCargando(false);
+        if (componenteActivo) {
+          setCargando(false);
+        }
       }
     };
 
     cargarDietas();
-  }, []);
-console.log(dietas.length)
+
+    return () => {
+      componenteActivo = false;
+    };
+  }, [
+    location.key,
+    intentoCarga,
+    manejarError,
+    limpiarErrores,
+  ]);
+
+  // Calcular estadísticas.
   const dietasGuardadas = dietas.filter(
     (dieta) => dieta.estado === "guardado"
   ).length;
@@ -111,8 +138,13 @@ console.log(dietas.length)
             </p>
           </Card>
         ) : error ? (
-          <Card className="p-8 text-center">
-            <p className="text-red-500">{error}</p>
+          <Card className="space-y-4 p-8 text-center">
+            <ApiError
+              mensaje={error.mensaje}
+              onRetry={() =>
+                setIntentoCarga((actual) => actual + 1)
+              }
+            />
           </Card>
         ) : dietas.length > 0 ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">

@@ -1,21 +1,34 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 
 import {
   crearUsuario,
   registrarPaciente,
+  obtenerUsuarioPorId,
+  actualizarUsuario,
 } from "../../services/userService";
 
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
 import { Select } from "../../components/Select";
+import { Badge } from "../../components/Badge";
+import ApiError from "../../components/ApiError";
+
+import { useApiError } from "../../hooks/useApiError";
 
 const OPCIONES_ROLES = [
   { value: "paciente", label: "Paciente" },
   { value: "nutricionista", label: "Nutricionista" },
   { value: "admin", label: "Administrador" },
 ];
+
+const NOMBRES_ROLES = {
+  paciente: "Paciente",
+  nutricionista: "Nutricionista",
+  jefe: "Jefe de nutrición",
+  admin: "Administrador",
+};
 
 const FORMULARIO_INICIAL = {
   rol: "paciente",
@@ -30,49 +43,217 @@ const FORMULARIO_INICIAL = {
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-// Normaliza los errores devueltos por el backend.
-const obtenerErrorApi = (error) => {
-  if (!error.response) {
-    return {
-      codigo: "SIN_CONEXION",
-      mensaje: "No se pudo conectar con el servidor.",
-      campos: {},
-    };
+// Convierte los datos del backend al formato del formulario.
+const convertirUsuarioAFormulario = (usuario) => ({
+  rol: usuario.rol,
+  nombre: usuario.nombre ?? "",
+  email: usuario.email ?? "",
+  edad: usuario.edad == null ? "" : String(usuario.edad),
+  sala: usuario.sala ?? "",
+  especialidad: usuario.especialidad ?? "",
+  contrasena: "",
+  confirmarContrasena: "",
+});
+
+// Obtiene exclusivamente los campos editables que cambiaron.
+const obtenerCambios = (formulario, original) => {
+  if (!original) return {};
+
+  const cambios = {};
+
+  const comparar = (campo, valor, anterior) => {
+    if (valor !== anterior) {
+      cambios[campo] = valor;
+    }
+  };
+
+  comparar(
+    "nombre",
+    formulario.nombre.trim(),
+    original.nombre.trim()
+  );
+
+  comparar(
+    "email",
+    formulario.email.trim(),
+    original.email.trim()
+  );
+
+  if (formulario.rol === "paciente") {
+    comparar(
+      "edad",
+      Number(formulario.edad),
+      Number(original.edad)
+    );
+
+    comparar(
+      "sala",
+      formulario.sala.trim(),
+      original.sala.trim()
+    );
   }
 
-  const datos = error.response.data;
+  if (
+    formulario.rol === "nutricionista" ||
+    formulario.rol === "jefe"
+  ) {
+    comparar(
+      "especialidad",
+      formulario.especialidad.trim(),
+      original.especialidad.trim()
+    );
+  }
 
-  return {
-    codigo: datos?.codigo ?? "ERROR_DESCONOCIDO",
-    mensaje:
-      datos?.mensaje ??
-      "No se pudo registrar el usuario.",
-    campos:
-      datos?.campos && typeof datos.campos === "object"
-        ? datos.campos
-        : {},
-  };
+  return cambios;
 };
 
+// La clave garantiza que el formulario se reinicie
+// al cambiar de usuario o de modo.
 export const AdminUserForm = () => {
+  const { id } = useParams();
+
+  return (
+    <FormularioUsuario
+      key={id ?? "nuevo"}
+      idUsuario={id}
+    />
+  );
+};
+
+const FormularioUsuario = ({ idUsuario }) => {
   const navigate = useNavigate();
+
+  const esEdicion = idUsuario !== undefined;
 
   const [formulario, setFormulario] = useState({
     ...FORMULARIO_INICIAL,
   });
 
+  const [formularioOriginal, setFormularioOriginal] =
+    useState(null);
+
+  const [usuarioOriginal, setUsuarioOriginal] =
+    useState(null);
+
+  const [usuarioGuardado, setUsuarioGuardado] =
+    useState(null);
+
+  const [cargando, setCargando] =
+    useState(esEdicion);
+
   const [guardando, setGuardando] = useState(false);
+
+  const [intentoCarga, setIntentoCarga] = useState(0);
+
   const [erroresValidacion, setErroresValidacion] =
     useState({});
-  const [errorApi, setErrorApi] = useState(null);
-  const [usuarioCreado, setUsuarioCreado] = useState(null);
+
+  const [requiereActualizar, setRequiereActualizar] =
+    useState(false);
+
+  const [mensajeLocal, setMensajeLocal] =
+    useState("");
+
+  const operacionEnCurso = useRef(false);
+  const componenteActivo = useRef(true);
+
+  // Manejo independiente de errores de carga.
+  const {
+    error: errorCarga,
+    manejarError: manejarErrorCarga,
+    limpiarErrores: limpiarErroresCarga,
+  } = useApiError();
+
+  // Manejo independiente de errores de guardado.
+  const {
+    error: errorGuardado,
+    erroresCampos,
+    manejarError: manejarErrorGuardado,
+    limpiarErrores: limpiarErroresGuardado,
+    limpiarErrorCampo,
+  } = useApiError();
 
   const esPaciente = formulario.rol === "paciente";
 
-  const esNutricionista =
-    formulario.rol === "nutricionista";
+  const tieneEspecialidad =
+    formulario.rol === "nutricionista" ||
+    formulario.rol === "jefe";
 
-  // Actualiza un campo y limpia su error.
+  const cambios = esEdicion
+    ? obtenerCambios(formulario, formularioOriginal)
+    : {};
+
+  const hayCambios =
+    Object.keys(cambios).length > 0;
+
+  useEffect(() => {
+    componenteActivo.current = true;
+
+    return () => {
+      componenteActivo.current = false;
+    };
+  }, []);
+
+  // Carga los datos reales cuando se accede en modo edición.
+  useEffect(() => {
+    if (!esEdicion) return;
+
+    let activo = true;
+
+    const cargarUsuario = async () => {
+      setCargando(true);
+      limpiarErroresCarga();
+
+      try {
+        const usuario = await obtenerUsuarioPorId(
+          idUsuario
+        );
+
+        if (
+          !usuario ||
+          Number(usuario.id_usuario) !==
+            Number(idUsuario) ||
+          !NOMBRES_ROLES[usuario.rol]
+        ) {
+          throw new Error(
+            "La información del usuario no es válida."
+          );
+        }
+
+        if (!activo) return;
+
+        const datos =
+          convertirUsuarioAFormulario(usuario);
+
+        setUsuarioOriginal(usuario);
+        setFormulario(datos);
+        setFormularioOriginal({ ...datos });
+        setRequiereActualizar(false);
+      } catch (error) {
+        if (activo) {
+          manejarErrorCarga(error);
+        }
+      } finally {
+        if (activo) {
+          setCargando(false);
+        }
+      }
+    };
+
+    cargarUsuario();
+
+    return () => {
+      activo = false;
+    };
+  }, [
+    esEdicion,
+    idUsuario,
+    intentoCarga,
+    limpiarErroresCarga,
+    manejarErrorCarga,
+  ]);
+
+  // Actualiza un campo y elimina sus errores anteriores.
   const actualizarCampo = (campo, valor) => {
     setFormulario((anterior) => ({
       ...anterior,
@@ -91,11 +272,14 @@ export const AdminUserForm = () => {
       return errores;
     });
 
-    setErrorApi(null);
+    limpiarErrorCampo(campo);
+    setMensajeLocal("");
   };
 
-  // Limpia los campos específicos del rol anterior.
+  // El rol solo puede cambiarse durante el registro.
   const cambiarRol = (rol) => {
+    if (esEdicion) return;
+
     setFormulario((anterior) => ({
       ...FORMULARIO_INICIAL,
       nombre: anterior.nombre,
@@ -104,23 +288,32 @@ export const AdminUserForm = () => {
     }));
 
     setErroresValidacion({});
-    setErrorApi(null);
+    limpiarErroresGuardado();
+    setMensajeLocal("");
   };
 
-  // Valida los campos según el tipo de usuario.
+  const obtenerErrorCampo = (campo) =>
+    erroresValidacion[campo] ||
+    erroresCampos[campo];
+
+  // Valida los campos correspondientes a cada rol.
   const validarFormulario = () => {
     const errores = {};
 
-    if (!formulario.nombre.trim()) {
+    const nombre = formulario.nombre.trim();
+    const email = formulario.email.trim();
+
+    if (!nombre) {
       errores.nombre = "El nombre es obligatorio.";
-    } else if (formulario.nombre.trim().length > 100) {
+    } else if (nombre.length > 100) {
       errores.nombre =
         "El nombre no puede superar los 100 caracteres.";
     }
 
-    const email = formulario.email.trim();
-
-    if (email && !EMAIL_PATTERN.test(email)) {
+    if (esEdicion && !email) {
+      errores.email =
+        "El correo electrónico es obligatorio.";
+    } else if (email && !EMAIL_PATTERN.test(email)) {
       errores.email =
         "Introduce un correo electrónico válido.";
     } else if (email.length > 150) {
@@ -142,31 +335,45 @@ export const AdminUserForm = () => {
           "La edad debe ser un número entero entre 0 y 120.";
       }
 
-      if (!formulario.sala.trim()) {
+      const sala = formulario.sala.trim();
+
+      if (!sala) {
         errores.sala = "La sala es obligatoria.";
-      } else if (formulario.sala.trim().length > 50) {
+      } else if (sala.length > 50) {
         errores.sala =
           "La sala no puede superar los 50 caracteres.";
       }
-    } else {
-      if (esNutricionista) {
-        if (!formulario.especialidad.trim()) {
-          errores.especialidad =
-            "La especialidad es obligatoria.";
-        } else if (
-          formulario.especialidad.trim().length > 100
-        ) {
-          errores.especialidad =
-            "La especialidad no puede superar los 100 caracteres.";
-        }
-      }
+    }
 
-      if (formulario.contrasena.length < 6) {
+    if (tieneEspecialidad) {
+      const especialidad =
+        formulario.especialidad.trim();
+
+      if (!especialidad) {
+        errores.especialidad =
+          "La especialidad es obligatoria.";
+      } else if (especialidad.length > 100) {
+        errores.especialidad =
+          "La especialidad no puede superar los 100 caracteres.";
+      }
+    }
+
+    // Las contraseñas solo se configuran al registrar
+    // administradores o nutricionistas.
+    if (!esEdicion && !esPaciente) {
+      if (
+        !formulario.contrasena.trim() ||
+        formulario.contrasena.length < 6
+      ) {
         errores.contrasena =
           "La contraseña debe tener al menos 6 caracteres.";
-      } else if (formulario.contrasena.length > 72) {
+      } else if (
+        new TextEncoder().encode(
+          formulario.contrasena
+        ).length > 72
+      ) {
         errores.contrasena =
-          "La contraseña no puede superar los 72 caracteres.";
+          "La contraseña no puede superar los 72 bytes.";
       }
 
       if (!formulario.confirmarContrasena) {
@@ -186,120 +393,312 @@ export const AdminUserForm = () => {
     return Object.keys(errores).length === 0;
   };
 
-  // Registra el usuario mediante el endpoint correspondiente.
+  // Restaura los valores obtenidos del backend.
+  const restablecerFormulario = () => {
+    if (
+      !formularioOriginal ||
+      operacionEnCurso.current ||
+      requiereActualizar
+    ) {
+      return;
+    }
+
+    setFormulario({ ...formularioOriginal });
+    setErroresValidacion({});
+    limpiarErroresGuardado();
+    setMensajeLocal("");
+  };
+
+  // Recarga el usuario si no se pudo confirmar una edición.
+  const recargarUsuario = () => {
+    if (operacionEnCurso.current) return;
+
+    setCargando(true);
+    setErroresValidacion({});
+    limpiarErroresGuardado();
+    setMensajeLocal("");
+    setIntentoCarga((valor) => valor + 1);
+  };
+
+  // Registra o actualiza según el modo del formulario.
   const guardarUsuario = async (event) => {
     event.preventDefault();
 
-    if (guardando || usuarioCreado) return;
+    if (
+      operacionEnCurso.current ||
+      usuarioGuardado ||
+      cargando ||
+      errorCarga ||
+      requiereActualizar ||
+      (esEdicion && !usuarioOriginal)
+    ) {
+      return;
+    }
 
-    setErrorApi(null);
+    limpiarErroresGuardado();
+    setMensajeLocal("");
 
     if (!validarFormulario()) return;
 
-    const datosBasicos = {
-      nombre: formulario.nombre.trim(),
-      email: formulario.email.trim() || null,
-    };
+    if (esEdicion && !hayCambios) {
+      setMensajeLocal(
+        "No has realizado cambios en el usuario."
+      );
+
+      return;
+    }
+
+    operacionEnCurso.current = true;
+    setGuardando(true);
 
     try {
-      setGuardando(true);
-
       let usuario;
 
-      if (esPaciente) {
-        usuario = await registrarPaciente({
-          ...datosBasicos,
-          edad: Number(formulario.edad),
-          sala: formulario.sala.trim(),
-        });
+      if (esEdicion) {
+        // No se envían rol, contraseña ni estado de cuenta.
+        usuario = await actualizarUsuario(
+          idUsuario,
+          cambios
+        );
       } else {
-        usuario = await crearUsuario({
-          ...datosBasicos,
-          rol: formulario.rol,
-          especialidad: esNutricionista
-            ? formulario.especialidad.trim()
-            : null,
-          contrasena: formulario.contrasena,
-        });
+        const datosBasicos = {
+          nombre: formulario.nombre.trim(),
+        };
+
+        const email = formulario.email.trim();
+
+        if (email) {
+          datosBasicos.email = email;
+        }
+
+        if (esPaciente) {
+          usuario = await registrarPaciente({
+            ...datosBasicos,
+            edad: Number(formulario.edad),
+            sala: formulario.sala.trim(),
+          });
+        } else {
+          usuario = await crearUsuario({
+            ...datosBasicos,
+            rol: formulario.rol,
+            ...(tieneEspecialidad
+              ? {
+                  especialidad:
+                    formulario.especialidad.trim(),
+                }
+              : {}),
+            contrasena: formulario.contrasena,
+          });
+        }
       }
 
-      setUsuarioCreado(usuario);
+      // Comprueba la respuesta antes de mostrar éxito.
+      if (
+        !usuario ||
+        usuario.id_usuario == null ||
+        (esEdicion &&
+          Number(usuario.id_usuario) !==
+            Number(idUsuario))
+      ) {
+        throw new Error(
+          "El servidor no confirmó el guardado del usuario."
+        );
+      }
 
-      // No conservar las contraseñas después del registro.
+      if (!componenteActivo.current) return;
+
+      setUsuarioGuardado(usuario);
+
+      // Elimina cualquier contraseña del formulario.
       setFormulario({ ...FORMULARIO_INICIAL });
       setErroresValidacion({});
+      limpiarErroresGuardado();
     } catch (error) {
-      const errorProcesado = obtenerErrorApi(error);
+      if (!componenteActivo.current) return;
 
-      setErroresValidacion(errorProcesado.campos);
-      setErrorApi(errorProcesado);
+      const errorNormalizado =
+        manejarErrorGuardado(error);
+
+      const resultadoIncierto =
+        errorNormalizado?.tipo === "red" ||
+        errorNormalizado?.tipo === "cancelacion" ||
+        errorNormalizado?.tipo === "inesperado" ||
+        errorNormalizado?.status >= 500;
+
+      if (resultadoIncierto) {
+        setRequiereActualizar(true);
+
+        setFormulario((anterior) => ({
+          ...anterior,
+          contrasena: "",
+          confirmarContrasena: "",
+        }));
+      }
+
+      if (
+        esEdicion &&
+        errorNormalizado?.status === 404
+      ) {
+        setRequiereActualizar(true);
+      }
     } finally {
-      setGuardando(false);
+      operacionEnCurso.current = false;
+
+      if (componenteActivo.current) {
+        setGuardando(false);
+      }
     }
   };
 
   const registrarOtroUsuario = () => {
     setFormulario({ ...FORMULARIO_INICIAL });
-    setUsuarioCreado(null);
+    setUsuarioGuardado(null);
     setErroresValidacion({});
-    setErrorApi(null);
+    setMensajeLocal("");
+    setRequiereActualizar(false);
+    limpiarErroresGuardado();
   };
 
-  // Confirmación de registro exitoso.
-  if (usuarioCreado) {
+  // Estado de carga.
+  if (cargando) {
+    return (
+      <Card className="p-8 text-center">
+        <p className="text-content-muted">
+          Cargando información del usuario...
+        </p>
+      </Card>
+    );
+  }
+
+  // Error al recuperar el usuario.
+  if (
+    esEdicion &&
+    (errorCarga || !usuarioOriginal)
+  ) {
+    return (
+      <section className="mx-auto max-w-3xl space-y-4">
+        <h1 className="text-2xl font-bold text-health-700">
+          Editar usuario
+        </h1>
+
+        <ApiError
+          mensaje={
+            errorCarga?.mensaje ||
+            "No se pudo obtener el usuario."
+          }
+          onRetry={recargarUsuario}
+        />
+
+        <Button
+          variant="outline"
+          onClick={() => navigate("/admin/usuarios")}
+        >
+          Volver a usuarios
+        </Button>
+      </section>
+    );
+  }
+
+  // Confirmación de registro o edición exitosa.
+  if (usuarioGuardado) {
     return (
       <section className="mx-auto max-w-3xl space-y-6">
         <Card className="space-y-5">
-          <div className="rounded-lg border border-green-200 bg-green-50 p-4">
+          <div
+            role="status"
+            className="rounded-lg border border-green-200 bg-green-50 p-4"
+          >
             <h1 className="text-lg font-semibold text-green-700">
-              Usuario registrado correctamente
+              {esEdicion
+                ? "Usuario actualizado correctamente"
+                : "Usuario registrado correctamente"}
             </h1>
 
             <p className="mt-2 text-sm text-green-700">
-              La cuenta se ha creado satisfactoriamente.
+              {esEdicion
+                ? "Los cambios se han guardado satisfactoriamente."
+                : "La cuenta se ha creado satisfactoriamente."}
             </p>
           </div>
 
           <div className="space-y-3">
             <p className="text-sm text-content">
               <strong>Identificador:</strong>{" "}
-              {usuarioCreado.id_usuario}
+              {usuarioGuardado.id_usuario}
             </p>
 
             <p className="text-sm text-content">
               <strong>Nombre:</strong>{" "}
-              {usuarioCreado.nombre}
+              {usuarioGuardado.nombre}
             </p>
 
             <p className="break-all text-sm text-content">
               <strong>Correo electrónico:</strong>{" "}
-              {usuarioCreado.email || "No disponible"}
+              {usuarioGuardado.email || "No disponible"}
             </p>
 
-            {usuarioCreado.rol === "paciente" && (
+            <p className="text-sm text-content">
+              <strong>Rol:</strong>{" "}
+              {NOMBRES_ROLES[usuarioGuardado.rol] ||
+                usuarioGuardado.rol}
+            </p>
+
+            {usuarioGuardado.rol === "paciente" && (
+              <>
+                <p className="text-sm text-content">
+                  <strong>Edad:</strong>{" "}
+                  {usuarioGuardado.edad ?? "—"}
+                </p>
+
+                <p className="text-sm text-content">
+                  <strong>Sala:</strong>{" "}
+                  {usuarioGuardado.sala || "—"}
+                </p>
+
+                <p className="text-sm text-content">
+                  <strong>Estado de cuenta:</strong>{" "}
+                  {usuarioGuardado.estado_cuenta ||
+                    "No disponible"}
+                </p>
+              </>
+            )}
+
+            {(usuarioGuardado.rol === "nutricionista" ||
+              usuarioGuardado.rol === "jefe") && (
               <p className="text-sm text-content">
-                <strong>Estado de cuenta:</strong>{" "}
-                {usuarioCreado.estado_cuenta || "No disponible"}
+                <strong>Especialidad:</strong>{" "}
+                {usuarioGuardado.especialidad || "—"}
               </p>
             )}
           </div>
 
-          {usuarioCreado.estado_cuenta === "pendiente" && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+          {usuarioGuardado.estado_cuenta === "pendiente" && (
+            <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
               <p className="text-sm text-amber-700">
-                La cuenta del paciente está pendiente de
-                activación.
+                La cuenta del paciente está pendiente
+                de activación.
               </p>
+
+              <Button
+                variant="outline"
+                onClick={() =>
+                  navigate("/admin/usuarios/pendientes")
+                }
+              >
+                Gestionar activación
+              </Button>
             </div>
           )}
 
           <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
-            <Button
-              variant="outline"
-              onClick={registrarOtroUsuario}
-            >
-              Registrar otro usuario
-            </Button>
+            {!esEdicion && (
+              <Button
+                variant="outline"
+                onClick={registrarOtroUsuario}
+              >
+                Registrar otro usuario
+              </Button>
+            )}
 
             <Button
               variant="health"
@@ -327,14 +726,94 @@ export const AdminUserForm = () => {
         </button>
 
         <h1 className="text-2xl font-bold text-health-700">
-          Registrar usuario
+          {esEdicion
+            ? "Editar usuario"
+            : "Registrar usuario"}
         </h1>
 
         <p className="mt-1 text-sm text-content-muted">
-          Completa los datos necesarios para crear una
-          nueva cuenta en el sistema nutricional.
+          {esEdicion
+            ? "Modifica los datos del usuario seleccionado."
+            : "Completa los datos necesarios para crear una nueva cuenta."}
         </p>
       </header>
+
+      {/* Identificación del usuario que se edita */}
+      {esEdicion && usuarioOriginal && (
+        <Card className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs text-content-muted">
+                Usuario #{usuarioOriginal.id_usuario}
+              </p>
+
+              <h2 className="mt-1 text-lg font-semibold text-content">
+                {usuarioOriginal.nombre}
+              </h2>
+            </div>
+
+            {usuarioOriginal.estado_cuenta ===
+              "pendiente" && (
+              <Badge status="pendiente" />
+            )}
+
+            {usuarioOriginal.estado_cuenta ===
+              "activa" && (
+              <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-700">
+                Activa
+              </span>
+            )}
+          </div>
+
+          <div className="rounded-lg bg-background p-4">
+            <p className="text-xs text-content-muted">
+              Rol del usuario
+            </p>
+
+            <p className="mt-1 font-medium text-content">
+              {NOMBRES_ROLES[formulario.rol]}
+            </p>
+
+            <p className="mt-2 text-xs text-content-muted">
+              El identificador, el rol, la contraseña y
+              el estado de cuenta no pueden modificarse
+              desde este formulario.
+            </p>
+          </div>
+        </Card>
+      )}
+
+      {/* Operaciones cuyo resultado no pudo confirmarse */}
+      {requiereActualizar && (
+        <div
+          role="alert"
+          className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4"
+        >
+          <p className="text-sm font-semibold text-amber-800">
+            Es necesario comprobar el estado del usuario.
+          </p>
+
+          <p className="text-sm text-amber-700">
+            No se pudo confirmar el resultado de la
+            operación. Comprueba los datos antes de
+            volver a guardar.
+          </p>
+
+          <Button
+            variant="outline"
+            disabled={guardando}
+            onClick={
+              esEdicion
+                ? recargarUsuario
+                : () => navigate("/admin/usuarios")
+            }
+          >
+            {esEdicion
+              ? "Recargar datos del usuario"
+              : "Comprobar usuarios registrados"}
+          </Button>
+        </div>
+      )}
 
       <form
         onSubmit={guardarUsuario}
@@ -342,31 +821,33 @@ export const AdminUserForm = () => {
         className="space-y-6"
       >
         <fieldset
-          disabled={guardando}
+          disabled={guardando || requiereActualizar}
           className="space-y-6"
         >
-          {/* Tipo de usuario */}
-          <Card className="space-y-4">
-            <h2 className="text-lg font-semibold text-content">
-              Tipo de usuario
-            </h2>
+          {/* El rol solo se selecciona durante el registro */}
+          {!esEdicion && (
+            <Card className="space-y-4">
+              <h2 className="text-lg font-semibold text-content">
+                Tipo de usuario
+              </h2>
 
-            <Select
-              id="rol"
-              label="Rol *"
-              options={OPCIONES_ROLES}
-              value={formulario.rol}
-              error={erroresValidacion.rol}
-              onChange={(event) =>
-                cambiarRol(event.target.value)
-              }
-            />
+              <Select
+                id="rol"
+                label="Rol *"
+                options={OPCIONES_ROLES}
+                value={formulario.rol}
+                error={obtenerErrorCampo("rol")}
+                onChange={(event) =>
+                  cambiarRol(event.target.value)
+                }
+              />
 
-            <p className="text-xs text-content-muted">
-              Selecciona el rol que tendrá el usuario
-              dentro del sistema.
-            </p>
-          </Card>
+              <p className="text-xs text-content-muted">
+                Selecciona el rol que tendrá el usuario
+                dentro del sistema.
+              </p>
+            </Card>
+          )}
 
           {/* Información personal */}
           <Card className="space-y-4">
@@ -380,7 +861,7 @@ export const AdminUserForm = () => {
               placeholder="Introduce el nombre completo"
               value={formulario.nombre}
               maxLength={100}
-              error={erroresValidacion.nombre}
+              error={obtenerErrorCampo("nombre")}
               onChange={(event) =>
                 actualizarCampo(
                   "nombre",
@@ -392,11 +873,15 @@ export const AdminUserForm = () => {
             <Input
               id="email"
               type="email"
-              label="Correo electrónico"
+              label={
+                esEdicion
+                  ? "Correo electrónico *"
+                  : "Correo electrónico"
+              }
               placeholder="usuario@correo.com"
               value={formulario.email}
               maxLength={150}
-              error={erroresValidacion.email}
+              error={obtenerErrorCampo("email")}
               onChange={(event) =>
                 actualizarCampo(
                   "email",
@@ -405,13 +890,23 @@ export const AdminUserForm = () => {
               }
             />
 
-            <p className="text-xs text-content-muted">
-              Si no se proporciona un correo electrónico,
-              el sistema podrá generar uno institucional.
-            </p>
+            {!esEdicion && (
+              <p className="text-xs text-content-muted">
+                Si no proporcionas un correo electrónico,
+                el sistema generará uno institucional.
+              </p>
+            )}
+
+            {esEdicion && (
+              <p className="text-xs text-content-muted">
+                Si modificas el correo electrónico,
+                el usuario deberá utilizar el nuevo
+                correo cuando inicie sesión por correo.
+              </p>
+            )}
           </Card>
 
-          {/* Información del paciente */}
+          {/* Información específica del paciente */}
           {esPaciente && (
             <Card className="space-y-4">
               <h2 className="text-lg font-semibold text-content">
@@ -428,7 +923,7 @@ export const AdminUserForm = () => {
                   max={120}
                   step={1}
                   value={formulario.edad}
-                  error={erroresValidacion.edad}
+                  error={obtenerErrorCampo("edad")}
                   onChange={(event) =>
                     actualizarCampo(
                       "edad",
@@ -443,7 +938,7 @@ export const AdminUserForm = () => {
                   placeholder="Ej. Sala A"
                   maxLength={50}
                   value={formulario.sala}
-                  error={erroresValidacion.sala}
+                  error={obtenerErrorCampo("sala")}
                   onChange={(event) =>
                     actualizarCampo(
                       "sala",
@@ -453,18 +948,20 @@ export const AdminUserForm = () => {
                 />
               </div>
 
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
-                <p className="text-sm text-amber-700">
-                  Si la cuenta queda pendiente, deberá
-                  activarse antes de que el paciente pueda
-                  iniciar sesión.
-                </p>
-              </div>
+              {!esEdicion && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+                  <p className="text-sm text-amber-700">
+                    La cuenta deberá activarse antes
+                    de que el paciente pueda iniciar
+                    sesión.
+                  </p>
+                </div>
+              )}
             </Card>
           )}
 
-          {/* Información del nutricionista */}
-          {esNutricionista && (
+          {/* Nutricionistas y jefe de nutrición */}
+          {tieneEspecialidad && (
             <Card className="space-y-4">
               <h2 className="text-lg font-semibold text-content">
                 Información profesional
@@ -476,7 +973,7 @@ export const AdminUserForm = () => {
                 placeholder="Ej. Nutrición clínica"
                 maxLength={100}
                 value={formulario.especialidad}
-                error={erroresValidacion.especialidad}
+                error={obtenerErrorCampo("especialidad")}
                 onChange={(event) =>
                   actualizarCampo(
                     "especialidad",
@@ -487,8 +984,8 @@ export const AdminUserForm = () => {
             </Card>
           )}
 
-          {/* Credenciales del personal */}
-          {!esPaciente && (
+          {/* Credenciales exclusivas del registro */}
+          {!esEdicion && !esPaciente && (
             <Card className="space-y-4">
               <h2 className="text-lg font-semibold text-content">
                 Credenciales de acceso
@@ -502,7 +999,7 @@ export const AdminUserForm = () => {
                 autoComplete="new-password"
                 maxLength={72}
                 value={formulario.contrasena}
-                error={erroresValidacion.contrasena}
+                error={obtenerErrorCampo("contrasena")}
                 onChange={(event) =>
                   actualizarCampo(
                     "contrasena",
@@ -519,9 +1016,9 @@ export const AdminUserForm = () => {
                 autoComplete="new-password"
                 maxLength={72}
                 value={formulario.confirmarContrasena}
-                error={
-                  erroresValidacion.confirmarContrasena
-                }
+                error={obtenerErrorCampo(
+                  "confirmarContrasena"
+                )}
                 onChange={(event) =>
                   actualizarCampo(
                     "confirmarContrasena",
@@ -533,19 +1030,55 @@ export const AdminUserForm = () => {
           )}
         </fieldset>
 
-        {/* Errores del backend */}
-        {errorApi && (
-          <div
-            role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 p-4"
-          >
-            <p className="font-medium text-red-700">
-              {errorApi.mensaje}
-            </p>
+        {/* Resumen de campos modificados */}
+        {esEdicion && !requiereActualizar && (
+          <Card className="space-y-3">
+            <h2 className="text-sm font-semibold text-content">
+              Cambios pendientes
+            </h2>
 
-            <p className="mt-1 text-xs text-red-600">
-              Código: {errorApi.codigo}
-            </p>
+            {hayCambios ? (
+              <>
+                <p className="text-sm text-health-700">
+                  Has modificado{" "}
+                  {Object.keys(cambios).length} campo(s).
+                </p>
+
+                <div className="flex flex-wrap gap-2">
+                  {Object.keys(cambios).map((campo) => (
+                    <span
+                      key={campo}
+                      className="rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-700"
+                    >
+                      {{
+                        nombre: "Nombre",
+                        email: "Correo electrónico",
+                        edad: "Edad",
+                        sala: "Sala",
+                        especialidad: "Especialidad",
+                      }[campo]}
+                    </span>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-content-muted">
+                No hay cambios pendientes de guardar.
+              </p>
+            )}
+          </Card>
+        )}
+
+        {errorGuardado && (
+          <ApiError mensaje={errorGuardado.mensaje} />
+        )}
+
+        {mensajeLocal && (
+          <div
+            role="status"
+            className="rounded-lg bg-background p-4 text-sm text-content-muted"
+          >
+            {mensajeLocal}
           </div>
         )}
 
@@ -554,8 +1087,9 @@ export const AdminUserForm = () => {
         </p>
 
         {/* Acciones */}
-        <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
+        <div className="flex flex-wrap justify-end gap-3">
           <Button
+            type="button"
             variant="outline"
             disabled={guardando}
             onClick={() => navigate("/admin/usuarios")}
@@ -563,14 +1097,37 @@ export const AdminUserForm = () => {
             Cancelar
           </Button>
 
+          {esEdicion && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={
+                guardando ||
+                !hayCambios ||
+                requiereActualizar
+              }
+              onClick={restablecerFormulario}
+            >
+              Restablecer cambios
+            </Button>
+          )}
+
           <Button
             type="submit"
             variant="health"
-            disabled={guardando}
+            disabled={
+              guardando ||
+              requiereActualizar ||
+              (esEdicion && !hayCambios)
+            }
           >
             {guardando
-              ? "Registrando..."
-              : "Registrar usuario"}
+              ? esEdicion
+                ? "Guardando cambios..."
+                : "Registrando..."
+              : esEdicion
+                ? "Guardar cambios"
+                : "Registrar usuario"}
           </Button>
         </div>
       </form>
