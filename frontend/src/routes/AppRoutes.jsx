@@ -43,13 +43,6 @@ import NutritionistRequests from '../pages/Solicitudes/NutritionistRequests';
 import { AdminRequests } from '../pages/Admin/AdminRequests';
 import { NutritionistValorations } from '../pages/Valoraciones/NutritionistValorations ';
 
-// Componente temporal: cada *compañero* lo sustituye por su página real
-const Placeholder = ({ title }) => (
-  <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
-    <h1 className="text-2xl font-bold text-gray-800">{title}</h1>
-    <p className="mt-2 text-gray-600">Pantalla en construcción por el equipo.</p>
-  </div>
-);
 
 export function AppRoutes() {
   return (

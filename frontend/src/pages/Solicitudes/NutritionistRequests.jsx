@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "../../hooks/useAuth";
+import { useApiError } from "../../hooks/useApiError";
 
 import {
   obtenerSolicitudes,
@@ -12,8 +13,9 @@ import {
 import { obtenerNutricionistas } from "../../services/userService";
 
 import { SolicitudCard } from "../../components/solicitudes/SolicitudCard";
-import { SolicitudNutricionistaForm } from "../../components/solicitudes/SolicitudNutricionistaForm ";
+import { SolicitudNutricionistaForm } from "../../components/solicitudes/SolicitudNutricionistaForm "; 
 import { Card } from "../../components/Card";
+import ApiError from "../../components/ApiError";
 
 export const NutritionistRequests = () => {
   const { user } = useAuth();
@@ -36,26 +38,34 @@ export const NutritionistRequests = () => {
   // Visibilidad del formulario.
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
 
-  // Mensajes.
-  const [error, setError] = useState("");
-  const [errorFormulario, setErrorFormulario] = useState("");
+  // Mensajes de éxito.
   const [mensajeExito, setMensajeExito] = useState("");
 
-  // Obtiene el mensaje de error devuelto por el backend.
-  const obtenerMensajeError = (
+  // Manejo centralizado de errores.
+  const {
     error,
-    mensajePredeterminado
-  ) =>
-    error.response?.data?.mensaje ||
-    error.response?.data?.detail ||
-    mensajePredeterminado;
+    manejarError,
+    limpiarErrores,
+  } = useApiError();
+
+  const {
+    error: errorDestinatarios,
+    manejarError: manejarErrorDestinatarios,
+    limpiarErrores: limpiarErroresDestinatarios,
+  } = useApiError();
+
+  const {
+    error: errorFormulario,
+    manejarError: manejarErrorFormulario,
+    limpiarErrores: limpiarErroresFormulario,
+  } = useApiError();
 
   // Carga las solicitudes del usuario autenticado.
   const cargarSolicitudes = useCallback(async (estaActivo = () => true) => {
     try {
       if (estaActivo()) {
         setCargando(true);
-        setError("");
+        limpiarErrores();
       }
 
       const datos = await obtenerSolicitudes();
@@ -63,21 +73,21 @@ export const NutritionistRequests = () => {
       if (estaActivo()) {
         setSolicitudes(Array.isArray(datos) ? datos : []);
       }
-    } catch (error) {
-      if (estaActivo()) {
-        setError(
-          obtenerMensajeError(
-            error,
-            "No se pudieron cargar las solicitudes."
-          )
-        );
+    } catch (err) {
+      const errorNormalizado = manejarError(err);
+
+      if (
+        estaActivo() &&
+        errorNormalizado.tipo !== "cancelacion"
+      ) {
+        // El error queda almacenado en useApiError.
       }
     } finally {
       if (estaActivo()) {
         setCargando(false);
       }
     }
-  }, []);
+  }, [manejarError, limpiarErrores]);
 
   // Carga las solicitudes y los destinatarios disponibles.
   useEffect(() => {
@@ -90,6 +100,7 @@ export const NutritionistRequests = () => {
     const cargarDestinatarios = async () => {
       try {
         setCargandoDestinatarios(true);
+        limpiarErroresDestinatarios();
 
         const datos = await obtenerNutricionistas();
 
@@ -104,14 +115,9 @@ export const NutritionistRequests = () => {
 
           setDestinatarios(disponibles);
         }
-      } catch (error) {
+      } catch (err) {
         if (componenteActivo) {
-          setErrorFormulario(
-            obtenerMensajeError(
-              error,
-              "No se pudieron cargar los destinatarios."
-            )
-          );
+          manejarErrorDestinatarios(err);
         }
       } finally {
         if (componenteActivo) {
@@ -126,7 +132,12 @@ export const NutritionistRequests = () => {
     return () => {
       componenteActivo = false;
     };
-  }, [cargarSolicitudes, userId]);
+  }, [
+    cargarSolicitudes,
+    userId,
+    manejarErrorDestinatarios,
+    limpiarErroresDestinatarios,
+  ]);
 
   // Separa las solicitudes recibidas y enviadas.
   const solicitudesRecibidas = useMemo(
@@ -170,7 +181,7 @@ export const NutritionistRequests = () => {
   const handleAtenderSolicitud = async (idSolicitud) => {
     try {
       setSolicitudAtendiendo(idSolicitud);
-      setError("");
+      limpiarErrores();
       setMensajeExito("");
 
       await atenderSolicitud(idSolicitud);
@@ -178,13 +189,8 @@ export const NutritionistRequests = () => {
       setMensajeExito("La solicitud se atendió correctamente.");
 
       await cargarSolicitudes();
-    } catch (error) {
-      setError(
-        obtenerMensajeError(
-          error,
-          "No se pudo atender la solicitud."
-        )
-      );
+    } catch (err) {
+      manejarError(err);
     } finally {
       setSolicitudAtendiendo(null);
     }
@@ -194,9 +200,9 @@ export const NutritionistRequests = () => {
   const handleCrearSolicitud = async (datosSolicitud) => {
     try {
       setEnviandoSolicitud(true);
-      setErrorFormulario("");
+      limpiarErroresFormulario();
+      limpiarErrores();
       setMensajeExito("");
-      setError("");
 
       await crearSolicitudNutricionista(
         datosSolicitud.id_destinatario,
@@ -211,15 +217,9 @@ export const NutritionistRequests = () => {
 
       setMensajeExito("La solicitud se envió correctamente.");
 
-      // Actualiza el listado.
       await cargarSolicitudes();
-    } catch (error) {
-      setErrorFormulario(
-        obtenerMensajeError(
-          error,
-          "No se pudo enviar la solicitud."
-        )
-      );
+    } catch (err) {
+      manejarErrorFormulario(err);
     } finally {
       setEnviandoSolicitud(false);
     }
@@ -228,10 +228,11 @@ export const NutritionistRequests = () => {
   // Abre o cierra el formulario.
   const handleMostrarFormulario = () => {
     setMostrarFormulario((prev) => !prev);
-    setErrorFormulario("");
+    limpiarErroresFormulario();
     setMensajeExito("");
   };
 
+  // Solicitudes pendientes.
   const pendientes = solicitudesRecibidas.filter(
     (solicitud) => solicitud.estado === "pendiente"
   ).length;
@@ -264,13 +265,17 @@ export const NutritionistRequests = () => {
 
       {/* Formulario de nueva solicitud */}
       {mostrarFormulario && (
-        <SolicitudNutricionistaForm
-          destinatarios={destinatarios}
-          onSubmit={handleCrearSolicitud}
-          onCancel={handleMostrarFormulario}
-          cargando={enviandoSolicitud || cargandoDestinatarios}
-          error={errorFormulario}
-        />
+        <>
+          <ApiError mensaje={errorDestinatarios?.mensaje} />
+          
+          <SolicitudNutricionistaForm
+            destinatarios={destinatarios}
+            onSubmit={handleCrearSolicitud}
+            onCancel={handleMostrarFormulario}
+            cargando={enviandoSolicitud || cargandoDestinatarios}
+            error={errorFormulario?.mensaje}
+          />
+        </>
       )}
 
       {/* Resumen */}
@@ -300,11 +305,10 @@ export const NutritionistRequests = () => {
       </div>
 
       {/* Mensajes */}
-      {error && (
-        <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
-          {error}
-        </div>
-      )}
+      <ApiError
+        mensaje={error?.mensaje}
+        onRetry={() => cargarSolicitudes()}
+      />
 
       {mensajeExito && (
         <div className="rounded-lg bg-green-50 p-3 text-sm text-green-700">

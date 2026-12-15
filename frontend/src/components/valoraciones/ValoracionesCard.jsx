@@ -1,23 +1,6 @@
 
 import { Card } from "../Card";
-
-const formatearFecha = (fecha) => {
-  if (!fecha) return "Fecha no disponible";
-
-  const fechaValida = new Date(fecha);
-
-  if (Number.isNaN(fechaValida.getTime())) {
-    return "Fecha no disponible";
-  }
-
-  return new Intl.DateTimeFormat("es-ES", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(fechaValida);
-};
+import { formatearFecha } from "../../utils/dateUtils";
 
 const obtenerColorPuntuacion = (puntuacion) => {
   if (puntuacion >= 80) {
