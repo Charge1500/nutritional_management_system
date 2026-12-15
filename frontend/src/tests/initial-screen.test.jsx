@@ -15,6 +15,13 @@ vi.mock('../services/api', () => ({
   USER_STORAGE_KEY: 'usuario',
 }));
 
+/// <summary>
+/// Suite de la pantalla inicial de NutriVital.
+/// Verifica que la ruta raíz "/" renderiza el login con la identidad de la
+/// marca (NutriVital + Sistema de Gestión Nutricional), los campos de
+/// identificador y contraseña, y el botón Ingresar. Detecta regresiones como
+/// pantalla en blanco o redirecciones rotas.
+/// </summary>
 describe('Pantalla inicial de NutriVital', () => {
   beforeEach(() => {
     localStorage.clear();
