@@ -1,3 +1,13 @@
+/// <summary>
+/// Modal genérico controlado por isOpen/onClose. Si isOpen es false no
+/// renderiza nada (evita capturar clics). Incluye cabecera con título y
+/// botón de cierre, y cuerpo con children. El overlay detiene la interacción
+/// con el fondo (bg-opacity + z-50).
+/// </summary>
+/// <param name="isOpen">Controla la visibilidad.</param>
+/// <param name="onClose">Callback al pulsar la ✕.</param>
+/// <param name="title">Texto de la cabecera.</param>
+/// <param name="children">Contenido del cuerpo.</param>
 export const Modal = ({ isOpen, onClose, title, children }) => {
   if (!isOpen) return null;
 
