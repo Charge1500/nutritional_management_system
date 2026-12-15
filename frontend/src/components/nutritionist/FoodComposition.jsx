@@ -5,13 +5,16 @@ const FoodCompositionSection = ({
   alimentosDisponibles = [],
   cargandoIngredientes = false,
   errorIngredientes = null,
+  esEdicion = false,
   onTipoAlimentoChange,
   onIngredientesChange,
 }) => {
   const seleccionarTipo = (tipo) => {
+    if (esEdicion) return;
+
     onTipoAlimentoChange(tipo);
 
-    // Si el alimento pasa a ser simple, no debe conservar ingredientes.
+    // Si el alimento pasa a ser simple, elimina sus ingredientes.
     if (tipo === "simple") {
       onIngredientesChange([]);
     }
@@ -21,6 +24,11 @@ const FoodCompositionSection = ({
     const id = Number(idIngrediente);
 
     if (seleccionado) {
+      // Evita agregar ingredientes duplicados.
+      if (idsIngredientes.some((idActual) => Number(idActual) === id)) {
+        return;
+      }
+
       onIngredientesChange([...idsIngredientes, id]);
     } else {
       onIngredientesChange(
@@ -29,71 +37,81 @@ const FoodCompositionSection = ({
     }
   };
 
+  const clasesTipo = (tipo) => {
+    const seleccionado = tipoAlimento === tipo;
+
+    return `rounded-xl border p-4 transition ${
+      seleccionado
+        ? "border-health-500 bg-health-50"
+        : "border-slate-200 hover:border-health-300"
+    } ${
+      esEdicion
+        ? "cursor-default"
+        : "cursor-pointer"
+    }`;
+  };
+
   return (
     <section className="space-y-5">
       <div>
         <h2 className="text-lg font-semibold text-content">
           Composición del alimento
         </h2>
+
         <p className="mt-1 text-sm text-content-muted">
-          Indica cómo está compuesto el alimento.
+          {esEdicion
+            ? "El tipo de alimento no se puede modificar durante la edición."
+            : "Indica cómo está compuesto el alimento."}
         </p>
       </div>
 
-      {/* Selección del tipo de alimento */}
+      {/* Tipo de alimento */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <label
-          className={`cursor-pointer rounded-xl border p-4 transition ${
-            tipoAlimento === "simple"
-              ? "border-health-500 bg-health-50"
-              : "border-slate-200 hover:border-health-300"
-          }`}
-        >
+        <label className={clasesTipo("simple")}>
           <input
             type="radio"
             name="tipo_alimento"
             value="simple"
             checked={tipoAlimento === "simple"}
             onChange={() => seleccionarTipo("simple")}
+            disabled={esEdicion}
             className="sr-only"
           />
 
           <span className="font-medium text-content">Simple</span>
+
           <p className="mt-1 text-sm text-content-muted">
             Alimento que no necesita ingredientes asociados.
           </p>
         </label>
 
-        <label
-          className={`cursor-pointer rounded-xl border p-4 transition ${
-            tipoAlimento === "compuesto"
-              ? "border-health-500 bg-health-50"
-              : "border-slate-200 hover:border-health-300"
-          }`}
-        >
+        <label className={clasesTipo("compuesto")}>
           <input
             type="radio"
             name="tipo_alimento"
             value="compuesto"
             checked={tipoAlimento === "compuesto"}
             onChange={() => seleccionarTipo("compuesto")}
+            disabled={esEdicion}
             className="sr-only"
           />
 
           <span className="font-medium text-content">Compuesto</span>
+
           <p className="mt-1 text-sm text-content-muted">
             Alimento elaborado a partir de otros alimentos.
           </p>
         </label>
       </div>
 
-      {/* Selección de ingredientes, solo para alimentos compuestos */}
+      {/* Ingredientes: se pueden modificar aunque estemos editando */}
       {tipoAlimento === "compuesto" && (
         <div className="space-y-3">
           <div>
             <h3 className="font-medium text-content">
               Ingredientes
             </h3>
+
             <p className="text-sm text-content-muted">
               Selecciona los alimentos que forman parte de este alimento.
             </p>
@@ -104,7 +122,9 @@ const FoodCompositionSection = ({
               Cargando alimentos disponibles...
             </p>
           ) : errorIngredientes ? (
-            <p className="text-sm text-red-600">{errorIngredientes}</p>
+            <p className="text-sm text-red-600">
+              {errorIngredientes}
+            </p>
           ) : alimentosDisponibles.length === 0 ? (
             <p className="rounded-lg bg-slate-50 p-4 text-sm text-content-muted">
               No hay alimentos disponibles para seleccionar.

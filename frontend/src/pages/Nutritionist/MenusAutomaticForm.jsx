@@ -6,9 +6,12 @@ import { Input } from "../../components/Input";
 import { Select } from "../../components/Select";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import ApiError from "../../components/ApiError";
+
+import { useApiError } from "../../hooks/useApiError";
 
 import { MenuProportions } from "../../components/menus/MenusProportions";
-import { MenuGroupSelector } from "../../components/menus/MenuGroupSelector"; 
+import { MenuGroupSelector } from "../../components/menus/MenuGroupSelector";
 
 import {
   obtenerDatosNuevoMenuAutomatico,
@@ -27,48 +30,41 @@ const PROPORCIONES_INICIALES = {
 export const MenusAutomaticForm = () => {
   const navigate = useNavigate();
 
-  // Datos que vienen del backend
+  const { error, manejarError, limpiarErrores } = useApiError();
+
+  // Datos disponibles para configurar el menú.
   const [dietas, setDietas] = useState([]);
   const [grupos, setGrupos] = useState([]);
 
-  // Datos del formulario
+  // Valores del formulario.
   const [nombreMenu, setNombreMenu] = useState("");
   const [idDieta, setIdDieta] = useState("");
   const [cantidadTotalAlimentos, setCantidadTotalAlimentos] = useState("6");
-  const [proporciones, setProporciones] = useState(
-    PROPORCIONES_INICIALES
-  );
+  const [proporciones, setProporciones] = useState(PROPORCIONES_INICIALES);
   const [gruposSeleccionados, setGruposSeleccionados] = useState([]);
 
-  // Estados de la interfaz
+  // Estados de carga y validación.
   const [cargando, setCargando] = useState(true);
   const [cargandoGrupos, setCargandoGrupos] = useState(false);
   const [guardando, setGuardando] = useState(false);
-  const [error, setError] = useState("");
   const [errores, setErrores] = useState({});
 
-  // Cargar las dietas autorizadas
   useEffect(() => {
     let componenteActivo = true;
 
     const cargarDietas = async () => {
       try {
-        setCargando(true);
-        setError("");
+        limpiarErrores();
 
         const datos = await obtenerDatosNuevoMenuAutomatico();
 
         if (!componenteActivo) return;
 
         setDietas(datos.dietas || []);
-      } catch (error) {
+      } catch (err) {
         if (!componenteActivo) return;
 
-        setError(
-          error.response?.data?.mensaje ||
-          error.response?.data?.detail ||
-          "No se pudieron cargar las dietas autorizadas."
-        );
+        manejarError(err);
       } finally {
         if (componenteActivo) {
           setCargando(false);
@@ -81,16 +77,15 @@ export const MenusAutomaticForm = () => {
     return () => {
       componenteActivo = false;
     };
-  }, []);
+  }, [manejarError, limpiarErrores]);
 
-  // Obtener los grupos pertenecientes a la dieta seleccionada
+  // Actualiza la dieta y carga los grupos asociados.
   const handleDietaChange = async (nuevoIdDieta) => {
     setIdDieta(nuevoIdDieta);
-
-    // Evitar conservar grupos de la dieta anterior
     setGrupos([]);
     setGruposSeleccionados([]);
-    setError("");
+    setErrores((actuales) => ({ ...actuales, idDieta: undefined }));
+    limpiarErrores();
 
     if (!nuevoIdDieta) return;
 
@@ -102,18 +97,13 @@ export const MenusAutomaticForm = () => {
       );
 
       setGrupos(gruposDieta);
-    } catch (error) {
-      setError(
-        error.response?.data?.mensaje ||
-        error.response?.data?.detail ||
-        "No se pudieron cargar los grupos de la dieta."
-      );
+    } catch (err) {
+      manejarError(err);
     } finally {
       setCargandoGrupos(false);
     }
   };
 
-  // Actualizar las proporciones
   const handleProporcionChange = (campo, valor) => {
     setProporciones((actuales) => ({
       ...actuales,
@@ -121,20 +111,16 @@ export const MenusAutomaticForm = () => {
     }));
   };
 
-  // Seleccionar o deseleccionar grupos
   const handleGrupoChange = (idGrupo) => {
     setGruposSeleccionados((actuales) => {
       const yaSeleccionado = actuales.includes(idGrupo);
 
-      if (yaSeleccionado) {
-        return actuales.filter((id) => id !== idGrupo);
-      }
-
-      return [...actuales, idGrupo];
+      return yaSeleccionado
+        ? actuales.filter((id) => id !== idGrupo)
+        : [...actuales, idGrupo];
     });
   };
 
-  // Validaciones del formulario
   const validarFormulario = () => {
     const nuevosErrores = {};
 
@@ -164,11 +150,7 @@ export const MenusAutomaticForm = () => {
 
       const numero = Number(valor);
 
-      return (
-        Number.isInteger(numero) &&
-        numero >= 0 &&
-        numero <= 100
-      );
+      return Number.isInteger(numero) && numero >= 0 && numero <= 100;
     });
 
     if (!proporcionesValidas) {
@@ -191,11 +173,10 @@ export const MenusAutomaticForm = () => {
     return Object.keys(nuevosErrores).length === 0;
   };
 
-  // Crear menú automático
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    setError("");
+    limpiarErrores();
 
     if (!validarFormulario()) return;
 
@@ -220,12 +201,8 @@ export const MenusAutomaticForm = () => {
       navigate("/nutricionista/menus", {
         state: { actualizar: true },
       });
-    } catch (error) {
-      setError(
-        error.response?.data?.mensaje ||
-        error.response?.data?.detail ||
-        "No se pudo generar el menú automático."
-      );
+    } catch (err) {
+      manejarError(err);
     } finally {
       setGuardando(false);
     }
@@ -243,7 +220,6 @@ export const MenusAutomaticForm = () => {
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
-
       <div>
         <h1 className="text-2xl font-bold text-surface-primary">
           Generar menú automático
@@ -254,11 +230,7 @@ export const MenusAutomaticForm = () => {
         </p>
       </div>
 
-      {error && (
-        <div className="p-4 rounded-lg bg-status-error/10 text-status-error">
-          {error}
-        </div>
-      )}
+
 
       {dietas.length === 0 ? (
         <Card>
@@ -268,8 +240,6 @@ export const MenusAutomaticForm = () => {
         </Card>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-6">
-
-          {/* Información general */}
           <Card>
             <div className="space-y-4">
               <h2 className="text-lg font-semibold text-surface-primary">
@@ -315,7 +285,6 @@ export const MenusAutomaticForm = () => {
             </div>
           </Card>
 
-          {/* Componentes reutilizables */}
           <MenuProportions
             proporciones={proporciones}
             onChange={handleProporcionChange}
@@ -329,12 +298,11 @@ export const MenusAutomaticForm = () => {
             idDieta={idDieta}
             cargando={cargandoGrupos}
           />
-
-          {/* Acciones */}
+          <ApiError mensaje={error?.mensaje} />
           <div className="flex justify-end gap-3">
             <Button
               type="button"
-              variant="secondary"
+              variant="outline"
               onClick={() => navigate(-1)}
               disabled={guardando}
             >

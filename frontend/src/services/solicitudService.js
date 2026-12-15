@@ -37,3 +37,30 @@ export const crearSolicitudRevalorizacion = async (
 
   return data;
 };
+
+
+// Envía una solicitud de creación de menú o alimento
+// a otro nutricionista o al jefe.
+export const crearSolicitudNutricionista = async (
+  idDestinatario,
+  tipo,
+  descripcion
+) => {
+  const { data } = await api.post("/solicitudes/nutricionista", {
+    id_destinatario: Number(idDestinatario),
+    tipo,
+    descripcion: descripcion.trim(),
+  });
+
+  return data;
+};
+
+export const atenderSolicitud = async (id, datos = null) => {
+  const ruta = `/solicitudes/${id}/atender`;
+
+  const respuesta = datos
+    ? await api.post(ruta, datos)
+    : await api.post(ruta);
+
+  return respuesta.data;
+};

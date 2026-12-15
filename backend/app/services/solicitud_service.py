@@ -125,12 +125,17 @@ def create_nutritionist_request(
 def list_requests(
     db: Connection, user: dict, kind: str | None, state: str | None, received_only: bool
 ) -> list[dict]:
-    """Solicitudes que el usuario envió o recibió, de la más reciente a la más antigua."""
-    if received_only:
-        filters = ["s.id_destinatario = :user_id"]
+    """Lista solicitudes del usuario; el administrador puede auditar todas."""
+    if user["rol"] == "admin" and not received_only:
+        filters = []
     else:
-        filters = ["(s.id_remitente = :user_id OR s.id_destinatario = :user_id)"]
-    params: dict = {"user_id": user["id_usuario"]}
+        if received_only:
+            filters = ["s.id_destinatario = :user_id"]
+        else:
+            filters = ["(s.id_remitente = :user_id OR s.id_destinatario = :user_id)"]
+    params: dict = {}
+    if filters:
+        params["user_id"] = user["id_usuario"]
     if kind == "revalorizacion":
         filters.append("sr.id_solicitud IS NOT NULL")
     elif kind == "nutricionista":
@@ -141,7 +146,7 @@ def list_requests(
     rows = db.execute(
         text(
             _SELECT_REQUEST
-            + " WHERE " + " AND ".join(filters)
+            + (" WHERE " + " AND ".join(filters) if filters else "")
             + " ORDER BY s.fecha_solicitud DESC, s.id_solicitud DESC"
         ),
         params,

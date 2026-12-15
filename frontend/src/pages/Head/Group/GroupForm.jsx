@@ -8,9 +8,13 @@ import {
   actualizarGrupoNutricional,
 } from "../../../services/nutritionalGroupService";
 
+import { useApiError } from "../../../hooks/useApiError";
+
 import { Input } from "../../../components/Input";
 import { Button } from "../../../components/Button";
 import { Card } from "../../../components/Card";
+import ApiError from "../../../components/ApiError";
+import FieldError from "../../../components/FieldError";
 
 const FORMULARIO_INICIAL = {
   nombre_grupo: "",
@@ -26,50 +30,77 @@ export const GroupForm = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  // Obtener el ID desde la URL: ?id=1
   const idGrupo = searchParams.get("id");
-
-  // Si existe un ID, estamos editando.
   const modoEdicion = idGrupo !== null;
 
-  // Grupo que vamos a editar.
   const [grupoEditar, setGrupoEditar] = useState(null);
-
-  // Estados para controlar las peticiones.
-  const [cargando, setCargando] = useState(modoEdicion);
-  const [guardando, setGuardando] = useState(false);
-  const [error, setError] = useState(null);
-
-  // Datos del formulario.
   const [formData, setFormData] = useState(FORMULARIO_INICIAL);
 
+  const [cargando, setCargando] = useState(modoEdicion);
+  const [guardando, setGuardando] = useState(false);
+
+  const [intentoCarga, setIntentoCarga] = useState(0);
+
+  // Errores independientes para cargar y guardar.
+  const {
+    error: errorCarga,
+    manejarError: manejarErrorCarga,
+    limpiarErrores: limpiarErrorCarga,
+  } = useApiError();
+
+  const {
+    error: errorGuardar,
+    erroresCampos,
+    manejarError: manejarErrorGuardar,
+    limpiarErrores: limpiarErrorGuardar,
+    limpiarErrorCampo,
+  } = useApiError();
+
+  // Cargar grupo cuando estamos editando.
   useEffect(() => {
-  if (!modoEdicion) return;
+    if (!modoEdicion) return;
 
-  const cargarGrupo = async () => {
-    try {
-      const datos = await obtenerGrupoPorId(idGrupo);
+    let componenteActivo = true;
 
-      setGrupoEditar(datos);
+    const cargarGrupo = async () => {
+      try {
+        setCargando(true);
+        limpiarErrorCarga();
 
-      setFormData({
-        nombre_grupo: datos.nombre_grupo ?? "",
-        descripcion: datos.descripcion ?? "",
-      });
-    } catch (error) {
-      console.error("Error al cargar el grupo:", error);
+        const datos = await obtenerGrupoPorId(idGrupo);
 
-      setError(
-        error.response?.data?.mensaje ||
-          "No se pudo cargar el grupo nutricional."
-      );
-    } finally {
-      setCargando(false);
-    }
-  };
+        if (!componenteActivo) return;
 
-  cargarGrupo();
-}, [idGrupo, modoEdicion]);
+        setGrupoEditar(datos);
+
+        setFormData({
+          nombre_grupo: datos.nombre_grupo ?? "",
+          descripcion: datos.descripcion ?? "",
+        });
+      } catch (err) {
+        if (componenteActivo) {
+          manejarErrorCarga(err);
+        }
+      } finally {
+        if (componenteActivo) {
+          setCargando(false);
+        }
+      }
+    };
+
+    cargarGrupo();
+
+    return () => {
+      componenteActivo = false;
+    };
+  }, [
+    idGrupo,
+    modoEdicion,
+    intentoCarga,
+    manejarErrorCarga,
+    limpiarErrorCarga,
+  ]);
+
   // Actualizar los valores del formulario.
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -78,6 +109,9 @@ export const GroupForm = () => {
       ...datosAnteriores,
       [name]: value,
     }));
+
+    // Si el usuario modifica un campo, limpiamos su error anterior.
+    limpiarErrorCampo(name);
   };
 
   // Cantidad de alimentos asociados.
@@ -87,33 +121,21 @@ export const GroupForm = () => {
       0
   );
 
-  // Comprobar si el grupo puede modificarse.
   const puedeEditar = cantidadAlimentos === 0;
 
-  // Guardar el grupo con el estado elegido.
+  // Guardar grupo.
   const handleGuardar = async (estadoSolicitado) => {
     if (guardando) return;
 
     const nombreGrupo = formData.nombre_grupo.trim();
 
-    if (!nombreGrupo) {
-      setError("El nombre del grupo es obligatorio.");
-      return;
-    }
+    if (!nombreGrupo) return;
 
-    // Evitar modificar grupos con alimentos asociados.
-    if (modoEdicion && !puedeEditar) {
-      setError(
-        "No se puede modificar un grupo que tiene alimentos asociados."
-      );
-      return;
-    }
+    if (modoEdicion && !puedeEditar) return;
 
     /*
-     * Un grupo que ya está guardado definitivamente
-     * conserva su estado al editarse.
-     *
-     * Un borrador sí puede pasar a guardado.
+     * Un grupo guardado conserva su estado.
+     * Un borrador puede pasar a guardado.
      */
     const estadoDestino =
       grupoEditar?.estado === ESTADOS_GRUPO.GUARDADO
@@ -128,7 +150,7 @@ export const GroupForm = () => {
 
     try {
       setGuardando(true);
-      setError(null);
+      limpiarErrorGuardar();
 
       if (modoEdicion) {
         await actualizarGrupoNutricional(idGrupo, datosGrupo);
@@ -136,34 +158,21 @@ export const GroupForm = () => {
         await crearGrupoNutricional(datosGrupo);
       }
 
-      // Regresar al listado y solicitar su actualización.
       navigate("/jefe/grupos", {
         state: { actualizar: true },
       });
-    } catch (error) {
-      console.error("Error al guardar el grupo:", error);
+    } catch (err) {
+      const resultado = manejarErrorGuardar(err);
 
-      const codigo = error.response?.data?.codigo;
-      const mensaje = error.response?.data?.mensaje;
-
-      if (codigo === "GRUPO_CON_ALIMENTOS") {
-        setError(
-          "Este grupo tiene alimentos asociados y no se puede editar."
-        );
-      } else {
-        setError(
-          mensaje || "No se pudo guardar el grupo nutricional."
-        );
-      }
+      if (resultado.tipo === "cancelacion") return;
     } finally {
       setGuardando(false);
     }
   };
 
-  // Guardar definitivamente al enviar el formulario.
+  // Guardar definitivamente.
   const handleSubmit = (e) => {
     e.preventDefault();
-
     handleGuardar(ESTADOS_GRUPO.GUARDADO);
   };
 
@@ -172,7 +181,7 @@ export const GroupForm = () => {
     handleGuardar(ESTADOS_GRUPO.BORRADOR);
   };
 
-  // Mostrar estado de carga.
+  // Estado de carga.
   if (cargando) {
     return (
       <Card className="p-8 text-center">
@@ -183,13 +192,14 @@ export const GroupForm = () => {
     );
   }
 
-  // Mostrar errores al cargar el grupo.
-  if (error && modoEdicion && !grupoEditar) {
+  // Error al cargar el grupo.
+  if (errorCarga && modoEdicion && !grupoEditar) {
     return (
       <Card className="space-y-4 p-6">
-        <h2 className="font-semibold text-content">
-          {error}
-        </h2>
+        <ApiError
+          mensaje={errorCarga.mensaje}
+          onRetry={() => setIntentoCarga((actual) => actual + 1)}
+        />
 
         <Button
           type="button"
@@ -201,7 +211,7 @@ export const GroupForm = () => {
     );
   }
 
-  // Evitar acceder a un grupo inexistente.
+  // Grupo inexistente.
   if (modoEdicion && !grupoEditar) {
     return (
       <Card className="space-y-4 p-6">
@@ -223,7 +233,7 @@ export const GroupForm = () => {
     );
   }
 
-  // Aplicar la restricción RF-06.
+  // Aplicar restricción RF-06.
   if (modoEdicion && !puedeEditar) {
     return (
       <Card className="space-y-4 p-6">
@@ -247,7 +257,6 @@ export const GroupForm = () => {
     );
   }
 
-  // Determinar si el grupo está guardado definitivamente.
   const grupoGuardado =
     grupoEditar?.estado === ESTADOS_GRUPO.GUARDADO;
 
@@ -320,14 +329,18 @@ export const GroupForm = () => {
           </div>
 
           <div className="space-y-5">
-            <Input
-              label="Nombre del grupo"
-              name="nombre_grupo"
-              value={formData.nombre_grupo}
-              onChange={handleChange}
-              placeholder="Ej. Cereales"
-              required
-            />
+            <div>
+              <Input
+                label="Nombre del grupo"
+                name="nombre_grupo"
+                value={formData.nombre_grupo}
+                onChange={handleChange}
+                placeholder="Ej. Cereales"
+                required
+              />
+
+              <FieldError mensaje={erroresCampos.nombre_grupo} />
+            </div>
 
             <div className="space-y-2">
               <label
@@ -349,19 +362,14 @@ export const GroupForm = () => {
                 placeholder="Describe los alimentos que pertenecen a este grupo..."
                 className="w-full resize-y rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm leading-6 text-content outline-none transition placeholder:text-gray-400 focus:border-health-500 focus:ring-4 focus:ring-health-100"
               />
+
+              <FieldError mensaje={erroresCampos.descripcion} />
             </div>
           </div>
         </section>
 
-        {/* Mensaje de error */}
-        {error && (
-          <div
-            role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-          >
-            {error}
-          </div>
-        )}
+        {/* Error general al guardar */}
+        <ApiError mensaje={errorGuardar?.mensaje} />
 
         {/* Acciones */}
         <div className="flex flex-col gap-4 border-t border-gray-100 pt-6 sm:flex-row sm:items-center sm:justify-between">
@@ -383,8 +391,6 @@ export const GroupForm = () => {
               Cancelar
             </Button>
 
-            {/* Guardar borrador:
-                disponible al crear o editar un borrador. */}
             {!grupoGuardado && (
               <Button
                 type="button"
@@ -398,9 +404,6 @@ export const GroupForm = () => {
               </Button>
             )}
 
-            {/* Guardar definitivamente:
-                al crear, confirmar un borrador
-                o guardar cambios de un grupo definitivo. */}
             <Button
               type="submit"
               variant="health"

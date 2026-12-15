@@ -93,10 +93,10 @@ export const MenuProportions = ({
         </div>
 
         {error && (
-          <p className="text-sm text-status-error">
-            {error}
-          </p>
-        )}
+  <p className="mt-2 text-sm text-status-error" role="alert">
+    {error}
+  </p>
+)}
       </div>
     </Card>
   );

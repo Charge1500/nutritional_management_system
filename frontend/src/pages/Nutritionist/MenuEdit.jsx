@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../../hooks/useAuth";
+import { useApiError } from "../../hooks/useApiError";
+
 import { ROLES } from "../../data/roles";
 
 import { obtenerDetallesMenu } from "../../services/facades/menusFacade";
@@ -11,6 +13,7 @@ import MenuManualEditForm from "../Head/MenuManualEditForm";
 import MenuAutomaticEditForm from "./MenuAutomaticEditForm";
 
 import { Button } from "../../components/Button";
+import ApiError from "../../components/ApiError";
 
 export const MenuEdit = () => {
   const { id } = useParams();
@@ -21,14 +24,17 @@ export const MenuEdit = () => {
   const [dieta, setDieta] = useState(null);
 
   const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState("");
+  const [intentoCarga, setIntentoCarga] = useState(0);
+
+  const {
+    error,
+    manejarError,
+    limpiarErrores,
+  } = useApiError();
 
   const esJefe = user?.rol === ROLES.JEFE;
 
-  // ============================================================
-  // CARGAR DETALLES DEL MENÚ
-  // ============================================================
-
+  // Carga los detalles del menú.
   useEffect(() => {
     if (!user || !id) return;
 
@@ -36,8 +42,7 @@ export const MenuEdit = () => {
 
     const cargarMenu = async () => {
       try {
-        setCargando(true);
-        setError("");
+        limpiarErrores();
 
         const resultado = await obtenerDetallesMenu(id);
 
@@ -48,11 +53,7 @@ export const MenuEdit = () => {
       } catch (err) {
         if (!componenteActivo) return;
 
-        setError(
-          err.response?.data?.mensaje ||
-          err.response?.data?.detail ||
-          "No se pudo cargar la información del menú."
-        );
+        manejarError(err);
       } finally {
         if (componenteActivo) {
           setCargando(false);
@@ -60,16 +61,13 @@ export const MenuEdit = () => {
       }
     };
 
+    setCargando(true);
     cargarMenu();
 
     return () => {
       componenteActivo = false;
     };
-  }, [id, user]);
-
-  // ============================================================
-  // ESTADOS DE CARGA Y ERROR
-  // ============================================================
+  }, [id, user, intentoCarga, manejarError, limpiarErrores]);
 
   const volverAlListado = () => {
     navigate(esJefe ? "/jefe/menus" : "/nutricionista/menus");
@@ -86,23 +84,27 @@ export const MenuEdit = () => {
   if (error || !menu) {
     return (
       <section className="max-w-3xl mx-auto space-y-4">
-        <div className="rounded-xl border border-status-error/30 bg-status-error/10 p-5">
-          <p className="text-status-error">
-            {error || "No se encontró el menú solicitado."}
-          </p>
-        </div>
+        {error ? (
+          <ApiError
+            mensaje={error.mensaje}
+            onRetry={() => setIntentoCarga((actual) => actual + 1)}
+          />
+        ) : (
+          <div className="rounded-xl border border-status-error/30 bg-status-error/10 p-5">
+            <p className="text-status-error">
+              No se encontró el menú solicitado.
+            </p>
+          </div>
+        )}
 
-        <Button variant="secondary" onClick={volverAlListado}>
+        <Button variant="outline" onClick={volverAlListado}>
           Volver a los menús
         </Button>
       </section>
     );
   }
 
-  // ============================================================
-  // IDENTIFICAR TIPO DE MENÚ Y PERMISOS
-  // ============================================================
-
+  // Identifica el origen del menú y los permisos de edición.
   const esManual = menu.origen === "manual";
   const esAutomatico = menu.origen === "automatico";
 
@@ -127,10 +129,7 @@ export const MenuEdit = () => {
     ? esJefe
     : esAutomatico && (esJefe || esCreador);
 
-  // ============================================================
-  // VALIDAR PERMISOS Y ESTADO
-  // ============================================================
-
+  // Valida el origen, los permisos y el estado del menú.
   if (!esManual && !esAutomatico) {
     return (
       <section className="max-w-3xl mx-auto space-y-4">
@@ -140,7 +139,7 @@ export const MenuEdit = () => {
           </p>
         </div>
 
-        <Button variant="secondary" onClick={volverAlListado}>
+        <Button variant="outline" onClick={volverAlListado}>
           Volver a los menús
         </Button>
       </section>
@@ -156,7 +155,7 @@ export const MenuEdit = () => {
           </p>
         </div>
 
-        <Button variant="secondary" onClick={volverAlListado}>
+        <Button variant="outline" onClick={volverAlListado}>
           Volver a los menús
         </Button>
       </section>
@@ -173,17 +172,14 @@ export const MenuEdit = () => {
           </p>
         </div>
 
-        <Button variant="secondary" onClick={volverAlListado}>
+        <Button variant="outline" onClick={volverAlListado}>
           Volver a los menús
         </Button>
       </section>
     );
   }
 
-  // ============================================================
-  // MOSTRAR FORMULARIO SEGÚN EL ORIGEN
-  // ============================================================
-
+  // Muestra el formulario correspondiente al origen del menú.
   if (esManual) {
     return (
       <MenuManualEditForm

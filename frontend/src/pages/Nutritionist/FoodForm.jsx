@@ -1,9 +1,15 @@
+
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import FoodBasicInfo from "../../components/nutritionist/FoodBasicInfo";
 import FoodGroupSelector from "../../components/nutritionist/FoodGroupSelector";
 import FoodCompositionSection from "../../components/nutritionist/FoodComposition";
+
+import FieldError from "../../components/FieldError";
+import ApiError from "../../components/ApiError";
+
+import { useApiError } from "../../hooks/useApiError";
 
 import {
   obtenerAlimentos,
@@ -28,37 +34,15 @@ const CAMPOS_CON_CONTROL = [
   "id_grupo_nutricional",
 ];
 
-// Convierte cualquier error de axios en un objeto con forma fija.
-const obtenerErrorApi = (error) => {
-  // Sin respuesta: red caída, CORS o servidor apagado.
-  if (!error.response) {
-    return {
-      codigo: "SIN_CONEXION",
-      mensaje: "No se pudo conectar con el servidor.",
-      campos: {},
-    };
-  }
-
-  const datos = error.response.data;
-
-  return {
-    codigo: datos?.codigo ?? "ERROR_DESCONOCIDO",
-    mensaje:
-      datos?.mensaje ?? "Ha ocurrido un error al procesar la solicitud.",
-    campos:
-      datos?.campos && typeof datos.campos === "object" ? datos.campos : {},
-  };
-};
-
-// Muestra el error de un campo (no pinta nada si no hay mensaje).
-const ErrorCampo = ({ mensaje }) =>
-  mensaje ? <p className="mt-2 text-sm text-red-600">{mensaje}</p> : null;
-
 export const FoodForm = () => {
   const { id } = useParams();
   const navigate = useNavigate();
 
   const esEdicion = Boolean(id);
+
+  // --------------------------------------------------
+  // Estados del formulario
+  // --------------------------------------------------
 
   const [formulario, setFormulario] = useState({
     nombre_alimento: "",
@@ -70,17 +54,40 @@ export const FoodForm = () => {
   });
 
   const [estadoOriginal, setEstadoOriginal] = useState(null);
+
   const [alimentosDisponibles, setAlimentosDisponibles] = useState([]);
   const [gruposDisponibles, setGruposDisponibles] = useState([]);
 
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
 
-  const [errorCarga, setErrorCarga] = useState(null);
-  const [errorApi, setErrorApi] = useState(null);
+  const [intentoCarga, setIntentoCarga] = useState(0);
+
+  // Errores de validaciones propias del formulario.
   const [erroresValidacion, setErroresValidacion] = useState({});
 
-  // Actualizar un campo y limpiar su error mientras el usuario lo corrige.
+  // --------------------------------------------------
+  // Manejo independiente de errores
+  // --------------------------------------------------
+
+  const {
+    error: errorCarga,
+    manejarError: manejarErrorCarga,
+    limpiarErrores: limpiarErrorCarga,
+  } = useApiError();
+
+  const {
+    error: errorApi,
+    erroresCampos,
+    manejarError: manejarErrorApi,
+    limpiarErrores: limpiarErroresApi,
+    limpiarErrorCampo,
+  } = useApiError();
+
+  // --------------------------------------------------
+  // Actualizar campos
+  // --------------------------------------------------
+
   const actualizarCampo = (campo, valor) => {
     setFormulario((anterior) => ({
       ...anterior,
@@ -89,47 +96,47 @@ export const FoodForm = () => {
 
     setErroresValidacion((anterior) => {
       if (!anterior[campo]) return anterior;
-  const resto = { ...anterior };
-  delete resto[campo];
+
+      const resto = { ...anterior };
+      delete resto[campo];
+
       return resto;
     });
+
+    limpiarErrorCampo(campo);
   };
 
-  // Cargar alimentos, grupos y, si corresponde, el alimento que se edita.
+  // --------------------------------------------------
+  // Cargar alimentos, grupos y alimento en edición
+  // --------------------------------------------------
+
   useEffect(() => {
     let componenteActivo = true;
 
     const cargarDatos = async () => {
       try {
         setCargando(true);
-        setErrorCarga(null);
+        limpiarErrorCarga();
 
         const [alimentos, grupos, alimentoActual] = await Promise.all([
           obtenerAlimentos(),
           obtenerGruposNutricionales(),
-          esEdicion ? obtenerAlimentoPorId(id) : Promise.resolve(null),
+          esEdicion
+            ? obtenerAlimentoPorId(Number(id))
+            : Promise.resolve(null),
         ]);
 
         if (!componenteActivo) return;
 
-      
-        console.log("FoodForm -> id:", id, "| esEdicion:", esEdicion);
-        console.log("FoodForm -> alimentoActual:", alimentoActual);
-
-        // En edición, si el alimento no llegó, avisar en vez de mostrar
-        // un formulario vacío.
+        // En edición, si el alimento no llegó, mostrar el error.
         if (esEdicion && !alimentoActual) {
-          setErrorCarga({
-            codigo: "NO_ENCONTRADO",
-            mensaje: "No se pudo cargar el alimento a editar.",
-            campos: {},
-          });
-          return;
+          throw new Error("No se pudo cargar el alimento a editar.");
         }
 
         // No permitir que el alimento se seleccione como ingrediente de sí mismo.
         const alimentosFiltrados = alimentos.filter(
-          (alimento) => Number(alimento.id_alimento) !== Number(id)
+          (alimento) =>
+            Number(alimento.id_alimento) !== Number(id)
         );
 
         setAlimentosDisponibles(alimentosFiltrados);
@@ -143,21 +150,22 @@ export const FoodForm = () => {
             tipo_alimento: alimentoActual.tipo_alimento ?? "simple",
             tipo_preparacion: alimentoActual.tipo_preparacion ?? "",
             nivel_calorico: alimentoActual.nivel_calorico ?? "",
-            // El detalle puede traer el grupo suelto o anidado.
+
             id_grupo_nutricional:
               alimentoActual.id_grupo_nutricional ??
               alimentoActual.grupo?.id_grupo_nutricional ??
               "",
+
             ids_ingredientes:
               alimentoActual.ingredientes?.map(
                 (ingrediente) => ingrediente.id_alimento
               ) ?? [],
           });
         }
-      } catch (error) {
+      } catch (err) {
         if (!componenteActivo) return;
 
-        setErrorCarga(obtenerErrorApi(error));
+        manejarErrorCarga(err);
       } finally {
         if (componenteActivo) {
           setCargando(false);
@@ -170,10 +178,18 @@ export const FoodForm = () => {
     return () => {
       componenteActivo = false;
     };
-  }, [id, esEdicion]);
+  }, [
+    id,
+    esEdicion,
+    intentoCarga,
+    manejarErrorCarga,
+    limpiarErrorCarga,
+  ]);
 
-  // Solo validaciones de comodidad (campos vacíos).
-  // Las reglas de negocio las valida el backend.
+  // --------------------------------------------------
+  // Validaciones locales
+  // --------------------------------------------------
+
   const validarFormulario = () => {
     const errores = {};
 
@@ -182,22 +198,26 @@ export const FoodForm = () => {
     }
 
     if (!formulario.tipo_preparacion) {
-      errores.tipo_preparacion = "Selecciona un tipo de preparación.";
+      errores.tipo_preparacion =
+        "Selecciona un tipo de preparación.";
     }
 
     if (!formulario.nivel_calorico) {
-      errores.nivel_calorico = "Selecciona un nivel calórico.";
+      errores.nivel_calorico =
+        "Selecciona un nivel calórico.";
     }
 
     if (!formulario.id_grupo_nutricional) {
-      errores.id_grupo_nutricional = "Selecciona un grupo nutricional.";
+      errores.id_grupo_nutricional =
+        "Selecciona un grupo nutricional.";
     }
 
     if (
       formulario.tipo_alimento === "compuesto" &&
       formulario.ids_ingredientes.length === 0
     ) {
-      errores.ids_ingredientes = "Selecciona al menos un ingrediente.";
+      errores.ids_ingredientes =
+        "Selecciona al menos un ingrediente.";
     }
 
     setErroresValidacion(errores);
@@ -205,9 +225,12 @@ export const FoodForm = () => {
     return Object.keys(errores).length === 0;
   };
 
-  // Crear o actualizar el alimento.
+  // --------------------------------------------------
+  // Crear o actualizar alimento
+  // --------------------------------------------------
+
   const guardarAlimento = async (estado) => {
-    setErrorApi(null);
+    limpiarErroresApi();
     setErroresValidacion({});
 
     if (!validarFormulario()) return;
@@ -217,7 +240,9 @@ export const FoodForm = () => {
       tipo_alimento: formulario.tipo_alimento,
       tipo_preparacion: formulario.tipo_preparacion,
       nivel_calorico: formulario.nivel_calorico,
-      id_grupo_nutricional: Number(formulario.id_grupo_nutricional),
+      id_grupo_nutricional: Number(
+        formulario.id_grupo_nutricional
+      ),
       estado,
     };
 
@@ -237,24 +262,25 @@ export const FoodForm = () => {
       }
 
       navigate(-1);
-    } catch (error) {
-      const errorProcesado = obtenerErrorApi(error);
-
-      // Errores por campo (422): se muestran junto a cada control.
-      const erroresCampo = { ...errorProcesado.campos };
+    } catch (err) {
+      const errorProcesado = manejarErrorApi(err);
 
       // Error de negocio que corresponde a un campo concreto.
       if (errorProcesado.codigo === "ALIMENTO_DUPLICADO") {
-        erroresCampo.nombre_alimento =
-          "Ya existe un alimento con ese nombre.";
+        setErroresValidacion((anterior) => ({
+          ...anterior,
+          nombre_alimento:
+            "Ya existe un alimento con ese nombre.",
+        }));
       }
-
-      setErroresValidacion(erroresCampo);
-      setErrorApi(errorProcesado);
     } finally {
       setGuardando(false);
     }
   };
+
+  // --------------------------------------------------
+  // Estados de carga y error
+  // --------------------------------------------------
 
   if (cargando) {
     return (
@@ -266,28 +292,53 @@ export const FoodForm = () => {
 
   if (errorCarga) {
     return (
-      <div className="rounded-xl border border-red-200 bg-red-50 p-5">
-        <p className="font-medium text-red-700">{errorCarga.mensaje}</p>
-        <p className="mt-1 text-sm text-red-600">
+      <div className="mx-auto max-w-3xl space-y-4 rounded-xl border border-red-200 bg-red-50 p-5">
+        <ApiError mensaje={errorCarga.mensaje} />
+
+        <p className="text-sm text-red-600">
           Código: {errorCarga.codigo}
         </p>
+
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => setIntentoCarga((actual) => actual + 1)}
+            className="rounded-lg bg-health-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-health-700"
+          >
+            Reintentar
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-content transition hover:bg-white"
+          >
+            Volver
+          </button>
+        </div>
       </div>
     );
   }
 
   // Un alimento ya guardado no vuelve a borrador.
   const esGuardado =
-    esEdicion && estadoOriginal === ESTADOS_ALIMENTO.GUARDADO;
+    esEdicion &&
+    estadoOriginal === ESTADOS_ALIMENTO.GUARDADO;
 
   // Errores del backend que no tienen un control propio en pantalla.
   const erroresSinControl = errorApi
-    ? Object.entries(errorApi.campos).filter(
+    ? Object.entries(errorApi.campos ?? {}).filter(
         ([campo]) => !CAMPOS_CON_CONTROL.includes(campo)
       )
     : [];
 
   // Si el error ya se mostró junto a un campo, no repetirlo en el banner.
-  const errorYaMostradoEnCampo = errorApi?.codigo === "ALIMENTO_DUPLICADO";
+  const errorYaMostradoEnCampo =
+    errorApi?.codigo === "ALIMENTO_DUPLICADO";
+
+  // --------------------------------------------------
+  // Render
+  // --------------------------------------------------
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 pb-10">
@@ -317,7 +368,9 @@ export const FoodForm = () => {
           nombreAlimento={formulario.nombre_alimento}
           tipoPreparacion={formulario.tipo_preparacion}
           nivelCalorico={formulario.nivel_calorico}
-          onNombreChange={(valor) => actualizarCampo("nombre_alimento", valor)}
+          onNombreChange={(valor) =>
+            actualizarCampo("nombre_alimento", valor)
+          }
           onTipoPreparacionChange={(valor) =>
             actualizarCampo("tipo_preparacion", valor)
           }
@@ -326,26 +379,49 @@ export const FoodForm = () => {
           }
         />
 
-        <ErrorCampo mensaje={erroresValidacion.nombre_alimento} />
-        <ErrorCampo mensaje={erroresValidacion.tipo_preparacion} />
-        <ErrorCampo mensaje={erroresValidacion.nivel_calorico} />
+        <FieldError
+          mensaje={
+            erroresValidacion.nombre_alimento ||
+            erroresCampos.nombre_alimento
+          }
+        />
+
+        <FieldError
+          mensaje={
+            erroresValidacion.tipo_preparacion ||
+            erroresCampos.tipo_preparacion
+          }
+        />
+
+        <FieldError
+          mensaje={
+            erroresValidacion.nivel_calorico ||
+            erroresCampos.nivel_calorico
+          }
+        />
       </div>
 
       {/* Composición e ingredientes */}
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
-        <FoodCompositionSection
-          tipoAlimento={formulario.tipo_alimento}
-          idsIngredientes={formulario.ids_ingredientes}
-          alimentosDisponibles={alimentosDisponibles}
-          onTipoAlimentoChange={(valor) =>
-            actualizarCampo("tipo_alimento", valor)
-          }
-          onIngredientesChange={(valor) =>
-            actualizarCampo("ids_ingredientes", valor)
+       <FoodCompositionSection
+  tipoAlimento={formulario.tipo_alimento}
+  idsIngredientes={formulario.ids_ingredientes}
+  alimentosDisponibles={alimentosDisponibles}
+  onTipoAlimentoChange={(valor) =>
+    actualizarCampo("tipo_alimento", valor)
+  }
+  onIngredientesChange={(valor) =>
+    actualizarCampo("ids_ingredientes", valor)
+  }
+  esEdicion={esEdicion}
+/>
+
+        <FieldError
+          mensaje={
+            erroresValidacion.ids_ingredientes ||
+            erroresCampos.ids_ingredientes
           }
         />
-
-        <ErrorCampo mensaje={erroresValidacion.ids_ingredientes} />
       </div>
 
       {/* Grupo nutricional */}
@@ -358,10 +434,15 @@ export const FoodForm = () => {
           }
         />
 
-        <ErrorCampo mensaje={erroresValidacion.id_grupo_nutricional} />
+        <FieldError
+          mensaje={
+            erroresValidacion.id_grupo_nutricional ||
+            erroresCampos.id_grupo_nutricional
+          }
+        />
       </div>
 
-      {/* Banner general: errores de negocio, de red y campos sin control */}
+      {/* Banner general de errores */}
       {errorApi && (
         <div
           role="alert"
@@ -392,7 +473,9 @@ export const FoodForm = () => {
           <button
             type="button"
             disabled={guardando}
-            onClick={() => guardarAlimento(ESTADOS_ALIMENTO.BORRADOR)}
+            onClick={() =>
+              guardarAlimento(ESTADOS_ALIMENTO.BORRADOR)
+            }
             className="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-medium text-content transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Guardar como borrador
@@ -402,14 +485,16 @@ export const FoodForm = () => {
         <button
           type="button"
           disabled={guardando}
-          onClick={() => guardarAlimento(ESTADOS_ALIMENTO.GUARDADO)}
+          onClick={() =>
+            guardarAlimento(ESTADOS_ALIMENTO.GUARDADO)
+          }
           className="rounded-lg bg-health-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-health-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {guardando
             ? "Guardando..."
             : esGuardado
-            ? "Guardar cambios"
-            : "Publicar"}
+              ? "Guardar cambios"
+              : "Publicar"}
         </button>
       </div>
     </div>

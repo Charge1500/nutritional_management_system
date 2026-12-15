@@ -6,48 +6,64 @@ import {
   obtenerGruposNutricionales,
 } from "../../../services/nutritionalGroupService";
 
+import { useApiError } from "../../../hooks/useApiError";
+
 import { GroupCard } from "../../../components/Head/GroupCard";
 import { Button } from "../../../components/Button";
 import { Card } from "../../../components/Card";
+import ApiError from "../../../components/ApiError";
 
 export const NutritionGroups = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Aquí guardaremos los grupos que devuelve el backend.
   const [grupos, setGrupos] = useState([]);
-  console.log(grupos.length)
-
-  // Indica si estamos esperando la respuesta.
   const [cargando, setCargando] = useState(true);
 
-  // Guarda posibles errores de la petición.
-  const [error, setError] = useState(null);
+  // Permite volver a ejecutar la petición.
+  const [intentoCarga, setIntentoCarga] = useState(0);
+
+  const {
+    error,
+    manejarError,
+    limpiarErrores,
+  } = useApiError();
 
   useEffect(() => {
+    let componenteActivo = true;
+
     const cargarGrupos = async () => {
       try {
         setCargando(true);
-        setError(null);
+        limpiarErrores();
 
         const datos = await obtenerGruposNutricionales();
-        console.log("Grupos recibidos del backend:", datos);
 
-        setGrupos(datos);
-      } catch (error) {
-        console.error("Error al obtener los grupos:", error);
-
-        setError(
-          error.response?.data?.mensaje ||
-            "No se pudieron cargar los grupos nutricionales."
-        );
+        if (componenteActivo) {
+          setGrupos(datos);
+        }
+      } catch (err) {
+        if (componenteActivo) {
+          manejarError(err);
+        }
       } finally {
-        setCargando(false);
+        if (componenteActivo) {
+          setCargando(false);
+        }
       }
     };
 
     cargarGrupos();
-  }, [location.key]);
+
+    return () => {
+      componenteActivo = false;
+    };
+  }, [
+    location.key,
+    intentoCarga,
+    manejarError,
+    limpiarErrores,
+  ]);
 
   // Sumar la cantidad de alimentos de todos los grupos.
   const totalAlimentos = grupos.reduce(
@@ -119,16 +135,17 @@ export const NutritionGroups = () => {
           </Card>
         ) : error ? (
           <Card className="space-y-4 p-8 text-center">
-            <p className="font-semibold text-content">
-              {error}
-            </p>
+            <ApiError
+              mensaje={error.mensaje}
+              onRetry={() => setIntentoCarga((actual) => actual + 1)}
+            />
 
             <Button
               type="button"
               variant="outline"
-              onClick={() => navigate("/jefe/grupos", { replace: true })}
+              onClick={() => navigate("/jefe/grupos")}
             >
-              Volver a cargar
+              Volver a los grupos
             </Button>
           </Card>
         ) : grupos.length > 0 ? (

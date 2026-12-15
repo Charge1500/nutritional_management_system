@@ -45,6 +45,9 @@ import { AdminPendingAccounts } from '../pages/Admin/AdminPendingAccounts';
 /// Se reemplaza por la página real cuando algún integrante la termina.
 /// </summary>
 /// <param name="title">Título visible en la pantalla.</param>
+import NutritionistRequests from '../pages/Solicitudes/NutritionistRequests';
+import { AdminRequests } from '../pages/Admin/AdminRequests';
+// Componente temporal: cada *compañero* lo sustituye por su página real
 const Placeholder = ({ title }) => (
   <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
     <h1 className="text-2xl font-bold text-gray-800">{title}</h1>
@@ -88,7 +91,6 @@ export function AppRoutes() {
             <Route path="/nutricionista/alimentos" element={<NutritionistFood />} />
             <Route path="/nutricionista/alimentos/nuevo" element={<FoodForm />} />
             <Route path="/nutricionista/alimentos/:id/editar" element={<FoodForm />} />
-            <Route path="/nutricionista/ficha-nutricional" element={<Placeholder title="Fichas Nutricionales" />} />
             <Route path="/nutricionista/menus" element={<NutritionistMenu />} />
             <Route path="/nutricionista/menus/nuevo" element={<MenusAutomaticForm />} />
             <Route
@@ -98,7 +100,7 @@ export function AppRoutes() {
             <Route path="/nutricionista/menus/:id" element={<MenuDetails />} />
             <Route path="/nutricionista/menus/:id/editar" element={ <MenuEdit/> }/>
             <Route path="/nutricionista/valoraciones" element={<Placeholder title="Gestión de Valoraciones" />} />
-            <Route path="/nutricionista/solicitudes" element={<Placeholder title="Solicitudes de Pacientes" />} />
+            <Route path="/nutricionista/solicitudes" element={<NutritionistRequests/>} />
             <Route path="/nutricionista/dietas/:id" element={<DietDetails />} />
             <Route path="/nutricionista/alimentos/:id" element={<FoodDetails />} />
           </Route>
@@ -124,7 +126,7 @@ export function AppRoutes() {
             <Route path="/admin/usuarios/:id/editar" element={<AdminUserForm />} />
               <Route path="/admin/usuarios/pendientes" element={<AdminPendingAccounts />} />
            <Route path="/admin/alimentos" element={<AdminDuplicateFoods />} />
-            <Route path="/admin/solicitudes" element={<Placeholder title="Auditoría de Solicitudes" />} />
+            <Route path="/admin/solicitudes" element={<AdminRequests />} />
           </Route>
 
           {/* Ruta compartida por varios roles */}
