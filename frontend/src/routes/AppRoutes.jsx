@@ -42,6 +42,7 @@ import { AdminPendingAccounts } from '../pages/Admin/AdminPendingAccounts';
 import NutritionistRequests from '../pages/Solicitudes/NutritionistRequests';
 import { AdminRequests } from '../pages/Admin/AdminRequests';
 import { NutritionistValorations } from '../pages/Valoraciones/NutritionistValorations ';
+import NutritionistAssignments from '../pages/Assignment/NutritionistAssignments';
 
 
 export function AppRoutes() {
@@ -83,7 +84,10 @@ export function AppRoutes() {
             <Route path="/nutricionista/solicitudes" element={<NutritionistRequests/>} />
             <Route path="/nutricionista/dietas/:id" element={<DietDetails />} />
             <Route path="/nutricionista/alimentos/:id" element={<FoodDetails />} />
+            <Route path="/nutricionista/asignaciones" element={<NutritionistAssignments />} />
           </Route>
+          
+        
 
           {/* Rutas exclusivas para Jefe de Nutrición */}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.JEFE]} />}>
