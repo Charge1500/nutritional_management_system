@@ -40,6 +40,7 @@ import { AdminUserForm } from '../pages/Admin/AdminUserForm';
 import { AdminDuplicateFoods } from '../pages/Admin/AdminDuplicateFoods';
 import { AdminPendingAccounts } from '../pages/Admin/AdminPendingAccounts';
 import NutritionistRequests from '../pages/Solicitudes/NutritionistRequests';
+import { NutritionistValorations } from '../pages/Valoraciones/NutritionistValorations ';
 
 // Componente temporal: cada *compañero* lo sustituye por su página real
 const Placeholder = ({ title }) => (
@@ -84,7 +85,7 @@ export function AppRoutes() {
             />
             <Route path="/nutricionista/menus/:id" element={<MenuDetails />} />
             <Route path="/nutricionista/menus/:id/editar" element={ <MenuEdit/> }/>
-            <Route path="/nutricionista/valoraciones" element={<Placeholder title="Gestión de Valoraciones" />} />
+            <Route path="/nutricionista/valoraciones" element={<NutritionistValorations />} />
             <Route path="/nutricionista/solicitudes" element={<NutritionistRequests/>} />
             <Route path="/nutricionista/dietas/:id" element={<DietDetails />} />
             <Route path="/nutricionista/alimentos/:id" element={<FoodDetails />} />
