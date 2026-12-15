@@ -141,8 +141,9 @@ export async function getMenusValidatedByReviewer(reviewerId) {
 
 
 // Devuelve el nivel calórico predominante de un menú (moda de los
-// niveles de sus alimentos). Desempate: bajo > medio > alto, igual
-// que en el Reporte 4. Devuelve null si el menú no tiene alimentos.
+// niveles de sus alimentos). Desempate: bajo > medio > alto.
+// Devuelve null si el menú no tiene alimentos.
+// Utilizado por la implementación simulada del Reporte 6.1.
 export function getPredominantCaloricLevel(menu) {
   const menuFoods = contenidoMenuAlimento
     .filter((c) => c.id_menu === menu.id_menu)
@@ -162,143 +163,171 @@ export function getPredominantCaloricLevel(menu) {
 }
 
 
-// Reporte 4: desempeño por nivel calórico.
-// Cada registro corresponde al consumo individual de un alimento.
-export async function getPerformanceByCaloricLevel() {
-  const byLevel = {};
+// ============================================================
+// Reporte 4 — Desempeño nutricional por nivel calórico
+// ============================================================
 
-  // Índice de asignaciones para localizar al paciente.
-  const assignmentById = new Map(
-    menusAsignados.map((assignment) => [
-      Number(assignment.id_asignacion),
-      assignment,
-    ])
+// Obtiene los menús aprobados accesibles al usuario.
+export async function getPerformanceMenuOptions() {
+  const { data } = await api.get('/menus', {
+    params: {
+      estado: 'aprobado',
+    },
+  });
+
+  const rows = requireArrayResponse(
+    data,
+    'los menús del Reporte 4'
   );
 
-  // Índice de alimentos para consultar su nivel calórico.
-  const foodById = new Map(
-    alimentos.map((food) => [
-      Number(food.id_alimento),
-      food,
-    ])
+  return rows.map((menu) => ({
+    id: String(menu.id_menu),
+    name: menu.nombre_menu,
+    dietId: String(menu.id_dieta),
+  }));
+}
+
+// Obtiene los pacientes disponibles según el rol del usuario.
+export async function getPerformancePatientOptions(
+  dietId,
+  role
+) {
+  let data;
+
+  if (role === 'admin') {
+    const response = await api.get('/pacientes', {
+      params: {
+        estado_cuenta: 'activa',
+      },
+    });
+
+    data = response.data;
+  } else if (
+    role === 'nutricionista' ||
+    role === 'jefe'
+  ) {
+    const numericDietId = toPositiveIntegerId(
+      dietId,
+      'Identificador de dieta'
+    );
+
+    const response = await api.get(
+      `/dietas/${numericDietId}/pacientes`
+    );
+
+    data = response.data;
+  } else {
+    throw new Error(
+      'El usuario no tiene permisos para consultar estos pacientes.'
+    );
+  }
+
+  const rows = requireArrayResponse(
+    data,
+    'los pacientes del Reporte 4'
   );
 
-  // Conservamos la primera valoración disponible de cada paciente,
-  // siguiendo el comportamiento de la implementación anterior.
-  const scoreByPatient = new Map();
+  return rows.map((patient) => ({
+    id: String(patient.id_usuario),
+    name: patient.nombre,
+    room: patient.sala ?? null,
+  }));
+}
 
-  valoraciones.forEach((valuation) => {
-    const patientId = Number(valuation.id_usuario);
-    const score = Number(valuation.puntuacion);
+// Consulta el desempeño de un menú, con filtro opcional
+// por paciente.
+export async function getPerformanceByCaloricLevel(
+  menuId,
+  patientId = ''
+) {
+  const numericMenuId = toPositiveIntegerId(
+    menuId,
+    'Identificador de menú'
+  );
 
-    if (
-      valuation.puntuacion == null ||
-      !Number.isFinite(score)
-    ) {
-      return;
-    }
+  const params = {
+    id_menu: numericMenuId,
+  };
 
-    if (!scoreByPatient.has(patientId)) {
-      scoreByPatient.set(patientId, score);
-    }
-  });
-
-  // Procesamos cada consumo individual.
-  consumosPorAlimento.forEach((consumption) => {
-    // Solo consideramos resultados válidos.
-    if (
-      !["aceptado", "rechazado"].includes(
-        consumption.resultado
-      )
-    ) {
-      return;
-    }
-
-    // Recuperamos la asignación.
-    const assignment = assignmentById.get(
-      Number(consumption.id_menu_asignado)
+  if (
+    patientId !== '' &&
+    patientId !== null &&
+    patientId !== undefined
+  ) {
+    params.id_paciente = toPositiveIntegerId(
+      patientId,
+      'Identificador de paciente'
     );
+  }
 
-    if (!assignment) return;
+  const { data } = await api.get(
+    '/reportes/desempeno-menu',
+    { params }
+  );
 
-    // Recuperamos el alimento consumido.
-    const food = foodById.get(
-      Number(consumption.id_alimento)
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    Array.isArray(data)
+  ) {
+    throw new Error(
+      'La respuesta del Reporte 4 no tiene el formato esperado.'
     );
+  }
 
-    if (!food) return;
+  const levels = requireArrayResponse(
+    data.por_nivel_calorico,
+    'el desempeño por nivel calórico'
+  );
 
-    // El nivel se obtiene directamente del alimento.
-    const level = food.nivel_calorico;
+  const foods = requireArrayResponse(
+    data.por_alimento,
+    'el desempeño por alimento'
+  );
 
-    if (!["bajo", "medio", "alto"].includes(level)) {
-      return;
-    }
+  const accepted = levels.reduce(
+    (total, level) => total + level.aceptados,
+    0
+  );
 
-    // Inicializamos la agrupación cuando sea necesario.
-    if (!byLevel[level]) {
-      byLevel[level] = {
-        level,
-        totalConsumptions: 0,
-        acceptedConsumptions: 0,
-        scores: [],
-        patientsWithScore: new Set(),
-      };
-    }
+  const rejected = levels.reduce(
+    (total, level) => total + level.rechazados,
+    0
+  );
 
-    const group = byLevel[level];
+  return {
+    id: String(data.id_menu),
+    menuId: data.id_menu,
+    menuName: data.nombre_menu,
+    patientId: data.id_paciente ?? null,
 
-    // Contabilizamos el consumo individual.
-    group.totalConsumptions += 1;
+    totalConsumptions: data.consumos,
+    acceptedConsumptions: accepted,
+    rejectedConsumptions: rejected,
+    acceptanceRate: data.tasa_aceptacion ?? null,
 
-    if (consumption.resultado === "aceptado") {
-      group.acceptedConsumptions += 1;
-    }
+    byLevel: levels.map((level) => ({
+      id: level.nivel_calorico,
+      level: level.nivel_calorico,
+      totalConsumptions: level.consumos,
+      acceptedConsumptions: level.aceptados,
+      rejectedConsumptions: level.rechazados,
+      acceptanceRate: level.tasa_aceptacion ?? null,
+    })),
 
-    // Incorporamos la puntuación del paciente una sola vez
-    // por nivel calórico, evitando duplicarla por cada alimento.
-    const patientId = Number(assignment.id_usuario);
-
-    if (!group.patientsWithScore.has(patientId)) {
-      const score = scoreByPatient.get(patientId);
-
-      if (score !== undefined) {
-        group.scores.push(score);
-        group.patientsWithScore.add(patientId);
-      }
-    }
-  });
-
-  // Construimos las filas con el formato que espera ReportTable.
-  const rows = Object.values(byLevel).map((item) => {
-    const acceptanceRate =
-      item.totalConsumptions > 0
-        ? (item.acceptedConsumptions /
-            item.totalConsumptions) * 100
-        : 0;
-
-    const averageScore =
-      item.scores.length > 0
-        ? item.scores.reduce(
-            (sum, score) => sum + score,
-            0
-          ) / item.scores.length
-        : null;
-
-    return {
-      id: item.level,
-      level: item.level,
-      totalConsumptions: item.totalConsumptions,
-      acceptedConsumptions: item.acceptedConsumptions,
-      acceptanceRate: Number(acceptanceRate.toFixed(1)),
-      averageScore:
-        averageScore != null
-          ? Number(averageScore.toFixed(1))
-          : "—",
-    };
-  });
-
-  return simulateRequest(rows);
+    byFood: foods.map((food) => ({
+      id: String(food.id_alimento),
+      foodId: food.id_alimento,
+      name: food.nombre_alimento,
+      level: food.nivel_calorico,
+      calories: food.calorias_totales ?? null,
+      totalConsumptions: food.consumos,
+      acceptedConsumptions: food.aceptados,
+      rejectedConsumptions:
+        food.consumos - food.aceptados,
+      acceptanceRate: food.tasa_aceptacion ?? null,
+    })),
+  };
 }
 
 // ============================================================
