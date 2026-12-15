@@ -16,17 +16,32 @@ import { api } from './api';
 
 import { obtenerTodasLasDietas } from './dietService';
 
-
+/// <summary>
+/// Retardo artificial para simular latencia de red y permitir que la UI
+/// muestre el estado "cargando" durante pruebas manuales.
+/// </summary>
 const SIMULATED_LATENCY_MS = 250; // retardo artificial para probar el estado "cargando"
 
-// Devuelve una copia de los datos tras un retardo, como haría una petición HTTP real.
-// La copia evita que la interfaz modifique por accidente los datos originales.
+/// <summary>
+/// Devuelve una copia profunda del payload tras un retardo, simulando una
+/// petición HTTP. La copia evita que la UI mutile los datos mock originales.
+/// </summary>
+/// <param name="payload">Datos a devolver.</param>
+/// <returns>Promesa que resuelve con la copia tras SIMULATED_LATENCY_MS.</returns>
 const simulateRequest = (payload) =>
   new Promise((resolve) => {
     setTimeout(() => resolve(JSON.parse(JSON.stringify(payload))), SIMULATED_LATENCY_MS);
   });
 
-// auxiliar para los identificadores numéricos de la API
+/// <summary>
+/// Valida y convierte un identificador numérico de la API.
+/// Lanza si el valor no es entero seguro positivo; detiene la petición antes
+/// de llamar al backend con un id inválido.
+/// </summary>
+/// <param name="id">Identificador recibido (string o number).</param>
+/// <param name="label">Nombre del campo para el mensaje de error.</param>
+/// <returns>Entero positivo.</returns>
+/// <exception cref="Error">Si id no es entero seguro positivo.</exception>
 const toPositiveIntegerId = (id, label) => {
   const numericId = Number(id);
 
@@ -37,6 +52,15 @@ const toPositiveIntegerId = (id, label) => {
   return numericId;
 };
 
+/// <summary>
+/// Comprueba que la respuesta del backend sea un arreglo.
+/// Lanza si el formato no es el esperado; el llamador debe capturar y
+/// mostrar un error de UI.
+/// </summary>
+/// <param name="data">Cuerpo de la respuesta.</param>
+/// <param name="label">Nombre del recurso para el mensaje de error.</param>
+/// <returns>El mismo arreglo.</returns>
+/// <exception cref="Error">Si data no es arreglo.</exception>
 const requireArrayResponse = (data, label) => {
   if (!Array.isArray(data)) {
     throw new Error(`La respuesta del backend para ${label} no tiene el formato esperado.`);
@@ -45,9 +69,12 @@ const requireArrayResponse = (data, label) => {
   return data;
 };
 
-// Obtiene las dietas guardadas desde el backend
-// SELECTOR DE DIETAS
-// GET /dietas?estado=guardado
+/// <summary>
+/// Obtiene las dietas en estado "guardado" para el selector de reportes.
+/// El backend devuelve id_dieta numérico; el selector HTML requiere string,
+/// por eso se convierte aquí.
+/// </summary>
+/// <returns>Promesa con [{ id, name }].</returns>
 export async function getDietOptions() {
   const response = await api.get('/dietas', {
     params: {
@@ -63,22 +90,35 @@ export async function getDietOptions() {
   }));
 }
 
-// Opciones del selector de revisores:
-// SELECTOR DE REVISORES
-// GET /revisores
+/// <summary>
+/// Obtiene los nutricionistas y filtra al rol "jefe" porque es el único
+/// autorizado para revisar menús. GET /nutricionistas devuelve todos los
+/// nutricionistas; el filtro se hace en frontend por simplicidad.
+/// </summary>
+/// <returns>Promesa con [{ id, name }] de revisores autorizados.</returns>
 export async function getReviewerOptions() {
-  const response = await api.get('/revisores');
+  const response = await api.get('/nutricionistas');
 
-  const rows = requireArrayResponse(response.data, 'los revisores');
+  const rows = requireArrayResponse(
+    response.data,
+    'los nutricionistas'
+  );
 
-  return rows.map((revisor) => ({
-    id: String(revisor.id_usuario),
-    name: revisor.nombre,
-  }));
+  return rows
+    .filter((usuario) => usuario.rol === 'jefe')
+    .map((usuario) => ({
+      id: String(usuario.id_usuario),
+      name: usuario.nombre,
+    }));
 }
 
-// REPORTE 1
-// GET /reportes/menus-automaticos?id_dieta=
+/// <summary>
+/// Reporte 1: menús generados automáticamente para una dieta.
+/// GET /reportes/menus-automaticos?id_dieta=
+/// </summary>
+/// <param name="dietId">Identificador de la dieta.</param>
+/// <returns>Promesa con [{ id, name, creatorName, createdAt, parameters }].</returns>
+/// <exception cref="Error">Si dietId no es entero positivo.</exception>
 export async function getGeneratedMenusByDiet(dietId) {
   const numericDietId = toPositiveIntegerId(
     dietId,
@@ -105,8 +145,13 @@ export async function getGeneratedMenusByDiet(dietId) {
   }));
 }
 
-// REPORTE 3
-// GET /reportes/menus-validados?id_revisor=
+/// <summary>
+/// Reporte 3: menús validados por un revisor.
+/// GET /reportes/menus-validados?id_revisor=
+/// </summary>
+/// <param name="reviewerId">Identificador del revisor.</param>
+/// <returns>Promesa con [{ id, name, validatedAt, result, observations }].</returns>
+/// <exception cref="Error">Si reviewerId no es entero positivo.</exception>
 export async function getMenusValidatedByReviewer(reviewerId) {
   const numericReviewerId = toPositiveIntegerId(
     reviewerId,
@@ -125,12 +170,14 @@ export async function getMenusValidatedByReviewer(reviewerId) {
   );
 
   return rows.map((menu) => ({
-    id: String(menu.id_menu),
-    name: menu.nombre_menu,
-    validatedAt: menu.fecha_revision,
-    result: menu.resultado,
-    observations: menu.observaciones ?? '',
-  }));
+  id: String(menu.id_menu),
+  name: menu.nombre_menu,
+  dietName: menu.dieta?.nombre_dieta ?? '—',
+  revisionNumber: menu.num_revision,
+  validatedAt: menu.fecha_revision,
+  result: menu.resultado,
+  observations: menu.observaciones ?? '',
+}));
 }
 
 // ============================================================
@@ -140,6 +187,13 @@ export async function getMenusValidatedByReviewer(reviewerId) {
 // estrategia y muestra el resultado.
 // ============================================================
 
+/// <summary>
+/// Devuelve el nivel calórico predominante de un menú (moda de los niveles
+/// de sus alimentos). Desempate: bajo > medio > alto, para consistencia con
+/// el Reporte 4. Devuelve null si el menú no tiene alimentos.
+/// </summary>
+/// <param name="menu">Menú con id_menu.</param>
+/// <returns>"bajo", "medio", "alto" o null.</returns>
 
 // Devuelve el nivel calórico predominante de un menú (moda de los
 // niveles de sus alimentos). Desempate: bajo > medio > alto, igual
@@ -161,6 +215,14 @@ export function getPredominantCaloricLevel(menu) {
 
   return Object.entries(levelCount).sort((a, b) => b[1] - a[1])[0][0];
 }
+
+/// <summary>
+/// Reporte 4: desempeño por nivel calórico.
+/// Agrupa consumos por nivel predominante del menú asignado, calcula tasa de
+/// aceptación y promedio de puntuación de los pacientes.
+/// </summary>
+/// <returns>Promesa con filas por nivel: { id, level, totalConsumptions,
+/// acceptedConsumptions, acceptanceRate, averageScore }.</returns>
 
 // Reporte 4: desempeño por nivel calórico.
 export async function getPerformanceByCaloricLevel() {
@@ -234,6 +296,13 @@ export const MIN_VALORACIONES_CORRELACION = 2;
 const ONLY_APPROVED_MENUS_61 = true;
 const ONLY_ACTIVE_ASSIGNMENTS_61 = true;
 
+/// <summary>
+/// Correlación de Pearson entre dos series. Devuelve null si n &lt; 2, si las
+/// series tienen longitudes distintas o si alguna tiene varianza 0.
+/// </summary>
+/// <param name="xs">Valores de X (códigos 1/2/3 de nivel calórico).</param>
+/// <param name="ys">Valores de Y (puntuaciones).</param>
+/// <returns>r entre -1 y 1, o null.</returns>
 function pearsonCorrelation(xs, ys) {
   const n = xs.length;
   if (n < 2 || n !== ys.length) return null;
@@ -256,6 +325,16 @@ function pearsonCorrelation(xs, ys) {
   return num / Math.sqrt(denX * denY);
 }
 
+/// <summary>
+/// Reporte 6.1: correlación nivel calórico vs. resultado nutricional por dieta.
+/// Solo considera menús aprobados y asignaciones activas (flags
+/// ONLY_APPROVED_MENUS_61 y ONLY_ACTIVE_ASSIGNMENTS_61). Para cada dieta usa
+/// la última asignación de cada paciente. Si hay menos de
+/// MIN_VALORACIONES_CORRELACION valoraciones marca insufficient=true para que
+/// la UI lo indique.
+/// </summary>
+/// <returns>Promesa con [{ id, dieta, promedioBajo, promedioMedio,
+/// promedioAlto, pearson, totalValoraciones, insufficient }].</returns>
 export async function getCaloricCorrelationByDiet() {
   const rows = [];
 
@@ -408,7 +487,16 @@ const getDietName = (id) => {
   return d ? d.nombre_dieta : `Dieta ${id}`;
 };
 
-
+/// <summary>
+/// Reporte 6.2: top 10 alimentos con mayor tasa de rechazo.
+/// Clasifica cada asignación: consumido=aceptado, parcial=rechazado, sin
+/// consumo=rechazado, pendiente=excluido. El rechazo del jefe NO afecta la
+/// tasa; ONLY_APPROVED_MENUS_62 y ONLY_ACTIVE_ASSIGNMENTS_62 solo descartan
+/// filas inconsistentes. Para cada alimento elige la dieta con mayor tasa de
+/// rechazo (desempate por más rechazos y luego por id_dieta menor).
+/// </summary>
+/// <returns>Promesa con hasta 10 filas ordenadas por tasa descendente,
+/// luego por número de rechazos y luego por nombre.</returns>
 export async function getTop10FoodsByRejectionRate() {
   // Global accumulation: id_alimento -> aggregate
   const globalAgg = new Map();
@@ -510,7 +598,14 @@ const ONLY_APPROVED_MENUS_63 = true;
 const ONLY_ACTIVE_ASSIGNMENTS_63 = true;
 
 
-
+/// <summary>
+/// Reporte 6.3: revalorización vs. promedio de sala.
+/// Calcula tasa de aceptación por paciente (misma lógica que 6.2), separa
+/// pacientes en revalorización (con alguna valoración de tipo "revalorizacion")
+/// y generales, y agrupa por sala. La diferencia es
+/// revaluationAverage - generalAverage; null si falta alguna de las dos.
+/// </summary>
+/// <returns>Promesa con filas por sala ordenadas por nombre.</returns>
 export async function getRevaluationVsRoomAverage() {
   // Step 1: collect per-patient acceptance stats (reuse 6.2 logic).
   // patientId -> { accepted, total }
@@ -601,6 +696,16 @@ export const DEFAULT_MOST_USED_LIMIT = 10;
 
 const ONLY_APPROVED_MENUS_R2 = true;
 
+/// <summary>
+/// Reporte 2: alimentos más utilizados de una dieta.
+/// Solo considera menús aprobados (ONLY_APPROVED_MENUS_R2). Cuenta apariciones
+/// de cada alimento y resuelve su grupo nutricional por dos caminos: campo
+/// directo en el alimento o tabla de relación.
+/// </summary>
+/// <param name="dietId">Identificador de la dieta.</param>
+/// <param name="limit">Máximo de filas a devolver (por defecto 10).</param>
+/// <returns>Promesa con filas ordenadas por veces_en_menus descendente, luego
+/// por nombre.</returns>
 export async function getMostUsedFoodsByDiet(dietId, limit = DEFAULT_MOST_USED_LIMIT) {
   assertValidId(dietId, 'Identificador de dieta');
   const numericDietId = Number(dietId);
@@ -665,6 +770,16 @@ const ONLY_APPROVED_MENUS_R5 = true;
 // Sum of proportions must be exactly 100 to count as "cumplidas".
 const PROPORTIONS_TOTAL = 100;
 
+/// <summary>
+/// Reporte 5: comparación de menús entre dietas.
+/// Para cada dieta aprobada calcula: distribución de alimentos por grupo
+/// nutricional, distribución por nivel calórico y tres criterios de calidad
+/// (proporciones suman 100, grupos requeridos cubiertos, cantidad total > 0).
+/// Un criterio es null si no hay datos suficientes para evaluarlo.
+/// </summary>
+/// <param name="idsDieta">Lista de identificadores de dieta.</param>
+/// <returns>Promesa con filas por dieta: { id_dieta, nombre_dieta,
+/// distribucion_por_grupo, distribucion_por_nivel, criterios }.</returns>
 export async function getDietComparison(idsDieta) {
   const dietIds = idsDieta.map((id) => Number(id));
 

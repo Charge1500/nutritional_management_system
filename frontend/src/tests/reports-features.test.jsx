@@ -261,10 +261,12 @@ it('obtiene el jefe desde GET /nutricionistas y lo identifica como revisor', asy
     });
 
     expect(result[0]).toEqual({
+      dietName: 'Diabética',
       id: '4',
       name: 'Diabética - Plan base',
       validatedAt: '2026-09-17T11:00:00',
       result: 'aprobado',
+      revisionNumber: 1,
       observations: 'Menú revisado correctamente.',
     });
   });
