@@ -11,7 +11,7 @@ export const AsignacionCard = ({
   const {
     id_menu_asignado,
     id_paciente,
-    id_nutricionista,
+    nutricionista,
     fecha_asignacion,
     menu,
     dieta,
@@ -48,7 +48,7 @@ export const AsignacionCard = ({
         <div>
           <p className="text-xs text-text-muted">Nutricionista</p>
           <p className="text-sm font-medium text-text-primary">
-            Nutricionista #{id_nutricionista}
+            {nutricionista.nombre}
           </p>
         </div>
 
