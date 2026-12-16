@@ -1,6 +1,8 @@
 """Solicitudes: revalorización del paciente y peticiones entre nutricionistas."""
 import pytest
+from sqlalchemy import text
 
+from app.core.postgres import engine
 from tests.helpers import (
     ADMIN, ANA, BRUNO, ELENA, JEFE, RAIMUNDO, SOFIA, asignar, login, redis_falso, restore, rows, scalar,  # noqa: F401
     snapshot,
@@ -169,6 +171,18 @@ def test_seed_requests_are_visible_to_their_users(client):
     assert solicitud["remitente"]["id_usuario"] == ID_ELENA
 
 
+def test_seeded_revaluations_with_a_link_are_attended():
+    pending_linked_requests = scalar(
+        """
+        SELECT COUNT(*)
+        FROM solicitud s
+        JOIN origina o ON o.id_solicitud = s.id_solicitud
+        WHERE s.estado = 'pendiente'
+        """
+    )
+    assert pending_linked_requests == 0
+
+
 def test_list_requests_validates_filters_and_token(client):
     elena = login(client, ELENA)
     assert client.get("/api/v1/solicitudes?estado=cerrada", headers=elena).status_code == 422
@@ -229,6 +243,29 @@ def test_attending_a_revaluation_creates_the_valuation_and_links_it(client):
     del_paciente = client.get(f"/api/v1/pacientes/{ID_BRUNO}/valoraciones", headers=bruno).json()
     assert del_paciente[0]["id_valoracion"] == valoracion["id_valoracion"]
     assert del_paciente[0]["tipo"] == "revalorizacion"
+
+
+def test_attending_pending_request_with_existing_valuation_repairs_its_state(client):
+    bruno, elena = login(client, BRUNO), login(client, ELENA)
+    assignment_id = asignar(client, elena, id_paciente=ID_BRUNO).json()["id_menu_asignado"]
+    request_id = pedir_revalorizacion(client, bruno).json()["id_solicitud"]
+    body = {"id_menu_asignado": assignment_id, "puntuacion": 82}
+    first = atender(client, elena, request_id, body)
+    assert first.status_code == 200, first.text
+    valuation_id = first.json()["valoracion"]["id_valoracion"]
+
+    with engine.connect() as connection:
+        connection.execute(
+            text("UPDATE solicitud SET estado = 'pendiente' WHERE id_solicitud = :id"),
+            {"id": request_id},
+        )
+        connection.commit()
+
+    recovered = atender(client, elena, request_id, body)
+    assert recovered.status_code == 200, recovered.text
+    assert recovered.json()["solicitud"]["estado"] == "atendida"
+    assert recovered.json()["valoracion"]["id_valoracion"] == valuation_id
+    assert scalar("SELECT COUNT(*) FROM origina WHERE id_solicitud = :id", id=request_id) == 1
 
 
 def test_attending_a_revaluation_requires_assignment_and_score(client):

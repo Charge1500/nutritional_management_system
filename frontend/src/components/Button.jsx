@@ -1,3 +1,15 @@
+/// <summary>
+/// Botón con variantes visuales (health, food, outline, ghost) y estado
+/// deshabilitado. Pasa {...props} al <button> nativo. Variant desconocido
+/// cae a "health" como fallback. En disabled añade opacity y cursor-not-allowed
+/// además de pointer-events-none para evitar hover en algunos navegadores.
+/// </summary>
+/// <param name="children">Contenido del botón.</param>
+/// <param name="onClick">Callback de click.</param>
+/// <param name="type">Tipo HTML (default "button"; evita submits accidentales).</param>
+/// <param name="variant">"health" | "food" | "outline" | "ghost" (default "health").</param>
+/// <param name="className">Clases extra.</param>
+/// <param name="disabled">Deshabilita el botón.</param>
 export const Button = ({
   children,
   onClick,

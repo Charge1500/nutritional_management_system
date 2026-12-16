@@ -4,6 +4,7 @@ from sqlalchemy import text
 from app.core.postgres import engine
 from app.services import dieta_service
 from tests.conftest import _login
+from tests.helpers import ADMIN, login
 
 
 @pytest.fixture()
@@ -71,6 +72,13 @@ def test_boss_attends_every_diet(client, jefe):
     all_saved = {d["id_dieta"] for d in client.get("/api/v1/dietas?estado=guardado", headers=jefe).json()}
     mine = {d["id_dieta"] for d in client.get("/api/v1/dietas?autorizadas=true", headers=jefe).json()}
     assert mine == all_saved
+
+
+def test_admin_sees_all_saved_diets_in_authorized_list(client):
+    admin = login(client, ADMIN)
+    all_saved = {d["id_dieta"] for d in client.get("/api/v1/dietas?estado=guardado", headers=admin).json()}
+    authorized = {d["id_dieta"] for d in client.get("/api/v1/dietas?autorizadas=true", headers=admin).json()}
+    assert authorized == all_saved
 
 
 def test_get_diet_detail(client, paciente):
