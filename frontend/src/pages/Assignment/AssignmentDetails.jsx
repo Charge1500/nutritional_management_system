@@ -9,6 +9,10 @@ import { Card } from "../../components/Card";
 import ApiError from "../../components/ApiError";
 import ConsumoCard from "../../components/consumo/ConsumoCard";
 
+import { obtenerValoraciones } from "../../services/valoracionService";
+import { ValoracionCard } from "../../components/valoraciones/ValoracionesCard";
+import { Button } from "../../components/Button";
+
 const formatearFechaAsignacion = (fecha) => {
   if (!fecha) return "No disponible";
 
@@ -25,44 +29,84 @@ const AssignmentDetails = () => {
   const [cargando, setCargando] = useState(true);
   const [intento, setIntento] = useState(0);
 
+  const [valoracion, setValoracion] = useState(null);
+  const [cargandoValoracion, setCargandoValoracion] = useState(true);
+  const [errorValoracion, setErrorValoracion] = useState("");
+
   const {
     error,
     manejarError,
     limpiarErrores,
   } = useApiError();
 
+
+
   
+useEffect(() => {
+  let componenteActivo = true;
 
-  useEffect(() => {
-    let componenteActivo = true;
+  const cargar = async () => {
+    setCargando(true);
+    setCargandoValoracion(true);
+    setAsignacion(null);
+    setValoracion(null);
+    setErrorValoracion("");
+    limpiarErrores();
 
-    const cargar = async () => {
-      setCargando(true);
-      limpiarErrores();
+    try {
+      // Primero cargamos los detalles de la asignación.
+      const data = await obtenerAsignacionPorId(id);
 
+      if (!componenteActivo) return;
+
+      setAsignacion(data);
+
+      // Después comprobamos si ya existe una valoración.
       try {
-        const data = await obtenerAsignacionPorId(id);
+        const valoraciones = await obtenerValoraciones({
+          id_paciente: data.id_paciente,
+          id_dieta: data.dieta.id_dieta,
+        });
 
-        if (componenteActivo) {
-          setAsignacion(data);
-        }
+        if (!componenteActivo) return;
+
+        const valoracionEncontrada = valoraciones.find(
+          (item) =>
+            Number(item.id_menu_asignado) ===
+            Number(data.id_menu_asignado)
+        );
+
+        setValoracion(valoracionEncontrada ?? null);
       } catch (err) {
         if (componenteActivo) {
-          manejarError(err);
-        }
-      } finally {
-        if (componenteActivo) {
-          setCargando(false);
+          const mensaje =
+            err.response?.data?.mensaje ||
+            err.response?.data?.detail ||
+            "No se pudo consultar la valoración.";
+
+          setErrorValoracion(mensaje);
         }
       }
-    };
+    } catch (err) {
+      // Este error corresponde a la carga de la asignación.
+      if (componenteActivo) {
+        manejarError(err);
+      }
+    } finally {
+      if (componenteActivo) {
+        setCargando(false);
+        setCargandoValoracion(false);
+      }
+    }
+  };
 
-    cargar();
+  cargar();
 
-    return () => {
-      componenteActivo = false;
-    };
-  }, [id, intento, manejarError, limpiarErrores]);
+  return () => {
+    componenteActivo = false;
+  };
+}, [id, intento, manejarError, limpiarErrores]);
+
 
   const reintentar = () => {
     setIntento((actual) => actual + 1);
@@ -264,12 +308,51 @@ const AssignmentDetails = () => {
         </div>
       </div>
 
+
+
       {/* Detalle de consumos */}
       <ConsumoCard
         alimentos={alimentos}
         consumos={consumos}
       />
 
+{/* Valoración de la asignación */}
+<div>
+  <h2 className="text-lg font-semibold text-gray-800 mb-3">
+    Valoración nutricional
+  </h2>
+
+ {cargandoValoracion ? (
+  <Card>
+    <p className="text-sm text-gray-500">
+      Consultando valoración...
+    </p>
+  </Card>
+) : errorValoracion ? (
+  <Card>
+    <p className="text-sm text-red-600">
+      {errorValoracion}
+    </p>
+  </Card>
+) : valoracion ? (
+  <ValoracionCard valoracion={valoracion} />
+) : (
+  <Card className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div>
+      <h3 className="font-semibold text-gray-800">
+        Asignación sin valorar
+      </h3>
+      <p className="text-sm text-gray-500 mt-1">
+        Todavía no existe una valoración para esta asignación.
+      </p>
+    </div>
+
+    <Button>
+      Valorar asignación
+    </Button>
+  </Card>
+)}
+</div>
     </div>
   );
 };
