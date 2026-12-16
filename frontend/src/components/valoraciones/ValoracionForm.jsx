@@ -3,7 +3,7 @@ import { Input } from "../Input";
 import { Button } from "../Button";
 import FieldError from "../FieldError";
 
-export const FormValoracion= ({
+export const ValoracionForm = ({
   puntuacion,
   onChangePuntuacion,
   observaciones,

@@ -3,12 +3,10 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 
 import {
   obtenerDietasAutorizadas,
-  obtenerPacientesDeDieta,
+  obtenerMisPacientes,
 } from "../../services/dietService";
 
-import {
-  obtenerMenusAsignados,
-} from "../../services/asignacionService";
+import { obtenerMenusAsignados } from "../../services/asignacionService";
 
 import { useApiError } from "../../hooks/useApiError";
 import ApiError from "../../components/ApiError";
@@ -16,56 +14,35 @@ import { Select } from "../../components/Select";
 import { AsignacionCard } from "../../components/asignaciones/AsignacionCard";
 
 const NutritionistAssignments = () => {
-  // --------------------------------------------------
   // Datos
-  // --------------------------------------------------
-
   const [dietas, setDietas] = useState([]);
   const [pacientes, setPacientes] = useState([]);
   const [asignaciones, setAsignaciones] = useState([]);
 
-  // --------------------------------------------------
   // Filtros
-  // --------------------------------------------------
-
-  // "todas" significa que no se aplica filtro por dieta.
   const [idDieta, setIdDieta] = useState("todas");
   const [idPaciente, setIdPaciente] = useState("");
 
-  // --------------------------------------------------
   // Estados de carga
-  // --------------------------------------------------
-
   const [cargandoDietas, setCargandoDietas] = useState(true);
-  const [cargandoPacientes, setCargandoPacientes] = useState(false);
+  const [cargandoPacientes, setCargandoPacientes] = useState(true);
   const [cargandoAsignaciones, setCargandoAsignaciones] = useState(false);
 
   // Identifica qué petición falló para permitir reintentarla.
   const [origenError, setOrigenError] = useState(null);
 
-  // --------------------------------------------------
   // Reintentos
-  // --------------------------------------------------
-
   const [reintentoDietas, setReintentoDietas] = useState(0);
   const [reintentoPacientes, setReintentoPacientes] = useState(0);
   const [reintentoAsignaciones, setReintentoAsignaciones] = useState(0);
 
-  const {
-    error,
-    manejarError,
-    limpiarErrores,
-  } = useApiError();
+  const { error, manejarError, limpiarErrores } = useApiError();
 
-  // --------------------------------------------------
-  // Cargar dietas autorizadas
-  // --------------------------------------------------
-
+  // Cargar dietas autorizadas para el filtro.
   useEffect(() => {
     let componenteActivo = true;
 
     const cargarDietas = async () => {
-      // Evita actualizar estados sincrónicamente al iniciar el efecto.
       await Promise.resolve();
 
       if (!componenteActivo) return;
@@ -99,10 +76,7 @@ const NutritionistAssignments = () => {
     };
   }, [reintentoDietas, manejarError]);
 
-  // --------------------------------------------------
-  // Cargar pacientes de todas las dietas autorizadas
-  // --------------------------------------------------
-
+  // Cargar todos los pacientes asociados a las dietas autorizadas.
   useEffect(() => {
     let componenteActivo = true;
 
@@ -111,52 +85,12 @@ const NutritionistAssignments = () => {
 
       if (!componenteActivo) return;
 
-      if (dietas.length === 0) {
-        setPacientes([]);
-        setCargandoPacientes(false);
-        return;
-      }
-
       try {
-        setCargandoPacientes(true);
+        const datos = await obtenerMisPacientes();
 
-        // Consultamos los pacientes de cada dieta autorizada.
-        const resultados = await Promise.all(
-          dietas.map(async (dieta) => {
-            const datos = await obtenerPacientesDeDieta(
-              Number(dieta.id_dieta)
-            );
-
-            return datos.map((paciente) => ({
-              ...paciente,
-              id_dieta: Number(dieta.id_dieta),
-            }));
-          })
-        );
-
-        if (!componenteActivo) return;
-
-        // Unificamos pacientes y evitamos duplicados.
-        const pacientesUnificados = new Map();
-
-        resultados.flat().forEach((paciente) => {
-          const id = paciente.id_usuario;
-
-          if (pacientesUnificados.has(id)) {
-            const existente = pacientesUnificados.get(id);
-
-            existente.ids_dietas.push(paciente.id_dieta);
-          } else {
-            pacientesUnificados.set(id, {
-              ...paciente,
-              ids_dietas: [paciente.id_dieta],
-            });
-          }
-        });
-
-        setPacientes(
-          Array.from(pacientesUnificados.values())
-        );
+        if (componenteActivo) {
+          setPacientes(datos);
+        }
       } catch (err) {
         const errorNormalizado = manejarError(err);
 
@@ -178,14 +112,10 @@ const NutritionistAssignments = () => {
     return () => {
       componenteActivo = false;
     };
-  }, [dietas, reintentoPacientes, manejarError]);
+  }, [reintentoPacientes, manejarError]);
 
-  // --------------------------------------------------
-  // Filtrar pacientes según la dieta seleccionada
-  // --------------------------------------------------
-
+  // Filtrar pacientes según la dieta seleccionada.
   const pacientesFiltrados = useMemo(() => {
-    // Si se seleccionan todas las dietas, mostramos todos.
     if (idDieta === "todas") {
       return pacientes;
     }
@@ -195,10 +125,7 @@ const NutritionistAssignments = () => {
     );
   }, [pacientes, idDieta]);
 
-  // --------------------------------------------------
-  // Cargar asignaciones del paciente
-  // --------------------------------------------------
-
+  // Cargar asignaciones del paciente seleccionado.
   useEffect(() => {
     let componenteActivo = true;
 
@@ -258,16 +185,12 @@ const NutritionistAssignments = () => {
     manejarError,
   ]);
 
-  // --------------------------------------------------
-  // Cambiar filtros
-  // --------------------------------------------------
-
+  // Cambiar dieta y conservar el paciente si pertenece a ella.
   const handleCambiarDieta = (nuevoIdDieta) => {
     setIdDieta(nuevoIdDieta);
     setAsignaciones([]);
     setCargandoAsignaciones(false);
 
-    // Conservamos el paciente si pertenece a la nueva selección.
     if (idPaciente && nuevoIdDieta !== "todas") {
       const pacientePertenece = pacientes.some(
         (paciente) =>
@@ -284,6 +207,7 @@ const NutritionistAssignments = () => {
     setOrigenError(null);
   };
 
+  // Cambiar paciente seleccionado.
   const handleCambiarPaciente = (nuevoIdPaciente) => {
     setIdPaciente(nuevoIdPaciente);
     setAsignaciones([]);
@@ -293,10 +217,7 @@ const NutritionistAssignments = () => {
     setOrigenError(null);
   };
 
-  // --------------------------------------------------
-  // Reintentar petición fallida
-  // --------------------------------------------------
-
+  // Reintentar la petición que produjo el error.
   const handleReintentar = useCallback(() => {
     limpiarErrores();
     setOrigenError(null);
@@ -322,10 +243,7 @@ const NutritionistAssignments = () => {
     }
   }, [origenError, limpiarErrores]);
 
-  // --------------------------------------------------
-  // Opciones de los Select
-  // --------------------------------------------------
-
+  // Opciones de los filtros.
   const opcionesDietas = useMemo(
     () => [
       {
@@ -349,10 +267,7 @@ const NutritionistAssignments = () => {
     [pacientesFiltrados]
   );
 
-  // --------------------------------------------------
-  // Renderizado
-  // --------------------------------------------------
-
+  // Renderizado.
   return (
     <div className="space-y-6">
 
@@ -375,7 +290,6 @@ const NutritionistAssignments = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
-          {/* Filtro de dieta */}
           <Select
             label="Dieta"
             id="dieta"
@@ -385,14 +299,13 @@ const NutritionistAssignments = () => {
             disabled={cargandoDietas}
           />
 
-          {/* Filtro de paciente */}
           <Select
             label="Paciente"
             id="paciente"
             value={idPaciente}
             onChange={(e) => handleCambiarPaciente(e.target.value)}
             options={opcionesPacientes}
-            disabled={cargandoDietas || cargandoPacientes}
+            disabled={cargandoPacientes || cargandoDietas}
           />
 
         </div>

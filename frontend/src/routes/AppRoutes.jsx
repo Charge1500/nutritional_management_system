@@ -43,7 +43,7 @@ import NutritionistRequests from '../pages/Solicitudes/NutritionistRequests';
 import { AdminRequests } from '../pages/Admin/AdminRequests';
 import { NutritionistValorations } from '../pages/Valoraciones/NutritionistValorations ';
 import NutritionistAssignments from '../pages/Assignment/NutritionistAssignments';
-import NutritionistValoracionForm from '../pages/Valoraciones/ValorationForm';
+import NutritionistValoracionForm from '../pages/Valoraciones/NutritionistValoracionForm';
 import AttendRevaluation from '../pages/Valoraciones/AttendRevaluation ';
 import AssignmentDetails from '../pages/Assignment/AssignmentDetails';
 

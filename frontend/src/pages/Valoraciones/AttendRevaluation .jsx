@@ -4,10 +4,10 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import { Button } from "../../components/Button";
 import ApiError from "../../components/ApiError";
-import { AsignacionSelector } from "../../components/asignaciones/AssignacionSelector"; 
-import { FormValoracion } from "../../components/valoraciones/FormValoration";
+import { AsignacionSelector } from "../../components/asignaciones/AssignacionSelector";
+import { ValoracionForm } from "../../components/valoraciones/ValoracionForm";
 
-import { useApiError } from "../../hooks/useApiError"; 
+import { useApiError } from "../../hooks/useApiError";
 
 import {
   obtenerSolicitudes,
@@ -319,7 +319,7 @@ const AttendRevaluation = () => {
       {/* Formulario general de valoración */}
       {idMenuAsignado && !errorCarga && (
         <section className="rounded-xl border border-gray-200 bg-surface p-5">
-          <FormValoracion
+          <ValoracionForm
             puntuacion={puntuacion}
             onChangePuntuacion={(event) => {
               setPuntuacion(event.target.value);

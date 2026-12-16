@@ -93,3 +93,68 @@ export const obtenerDisponibilidadCalorica = async (idDieta) => {
 
   return respuesta.data;
 };
+
+
+
+// Obtiene todos los pacientes asociados a las dietas
+// autorizadas del nutricionista autenticado.
+//
+// Unifica los pacientes repetidos y conserva los IDs
+// de las dietas a las que pertenece cada paciente.
+export const obtenerMisPacientes = async () => {
+  // 1. Obtener las dietas autorizadas.
+  const dietas = await obtenerDietasAutorizadas();
+
+  if (!dietas.length) {
+    return [];
+  }
+
+  // 2. Obtener los pacientes de cada dieta.
+  const resultados = await Promise.all(
+    dietas.map(async (dieta) => {
+      const pacientes = await obtenerPacientesDeDieta(
+        Number(dieta.id_dieta)
+      );
+
+      return pacientes.map((paciente) => ({
+        ...paciente,
+        id_dieta: Number(dieta.id_dieta),
+        nombre_dieta: dieta.nombre_dieta,
+      }));
+    })
+  );
+
+  // 3. Unificar pacientes repetidos.
+  const pacientesUnificados = new Map();
+
+  resultados.flat().forEach((paciente) => {
+    const id = paciente.id_usuario;
+
+    if (pacientesUnificados.has(id)) {
+      const existente = pacientesUnificados.get(id);
+
+      // Evitar repetir una dieta.
+      if (!existente.ids_dietas.includes(paciente.id_dieta)) {
+        existente.ids_dietas.push(paciente.id_dieta);
+        existente.dietas.push({
+          id_dieta: paciente.id_dieta,
+          nombre_dieta: paciente.nombre_dieta,
+        });
+      }
+    } else {
+      pacientesUnificados.set(id, {
+        ...paciente,
+        ids_dietas: [paciente.id_dieta],
+        dietas: [
+          {
+            id_dieta: paciente.id_dieta,
+            nombre_dieta: paciente.nombre_dieta,
+          },
+        ],
+      });
+    }
+  });
+
+  // 4. Devolver los pacientes unificados.
+  return Array.from(pacientesUnificados.values());
+};
