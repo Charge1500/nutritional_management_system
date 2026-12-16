@@ -434,7 +434,7 @@ La contraseña tiene al menos 6 caracteres; el administrador se la entrega al pa
 
 | Método y ruta | Rol | Descripción | Servicio actual |
 |---|---|---|---|
-| `GET /dietas?estado=&autorizadas=true` | todos | `Dieta[]`. Con `autorizadas=true`, solo las dietas guardadas que atiende el usuario actual (el jefe atiende todas) | `obtenerTodasLasDietas`, `obtenerDietasAutorizadas` |
+| `GET /dietas?estado=&autorizadas=true` | todos | `Dieta[]`. Con `autorizadas=true`, solo las dietas guardadas que atiende el usuario actual (el jefe atiende todas); el administrador recibe todas las dietas guardadas | `obtenerTodasLasDietas`, `obtenerDietasAutorizadas` |
 | `GET /dietas/{id}` | todos | `DietaDetalle` (abajo) | `obtenerDietaPorId`, `obtenerGruposDeDieta`, `obtenerRestriccionesDeDieta` |
 | `POST /dietas` | J | Crea una dieta con sus grupos y restricciones | `DietForm` |
 | `PUT /dietas/{id}` | J | Edita los mismos campos. Si la dieta **tiene menús**, nombre, programa y estado se pueden cambiar, pero `ids_grupos` y `restricciones` deben ser iguales a los actuales (`409 DIETA_CON_MENUS`) | `DietForm` |
@@ -508,8 +508,8 @@ Reglas:
 
 | Método y ruta | Rol | Descripción | Servicio actual |
 |---|---|---|---|
-| `GET /menus?id_dieta=&estado=` | N | `Menu[]`, del más reciente al más antiguo. Con `id_dieta`: los menús de esa dieta, incluidos los de otros nutricionistas que la atienden (`403` si el usuario no la atiende). Sin `id_dieta`: los de las dietas que atiende el usuario y los que creó; el jefe ve todos | `obtenerMenus`, `obtenerMenusDeDieta`, `obtenerMenusPendientes` (con `estado=pendiente`) |
-| `GET /menus/{id}` | N | `MenuDetalle` (abajo). Un nutricionista solo ve menús de dietas que atiende; el jefe, todos | `obtenerMenuPorId`, `obtenerAlimentosDeMenu` |
+| `GET /menus?id_dieta=&estado=` | N, A (consulta) | `Menu[]`, del más reciente al más antiguo. Con `id_dieta`: los menús de esa dieta, incluidos los de otros nutricionistas que la atienden (`403` si el nutricionista no la atiende). Sin `id_dieta`: el nutricionista ve los menús de sus dietas y los que creó; el jefe y el administrador ven todos | `obtenerMenus`, `obtenerMenusDeDieta`, `obtenerMenusPendientes` (con `estado=pendiente`) |
+| `GET /menus/{id}` | N, A (consulta) | `MenuDetalle` (abajo). Un nutricionista solo ve menús de dietas que atiende; el jefe y el administrador ven todos | `obtenerMenuPorId`, `obtenerAlimentosDeMenu` |
 | `POST /menus/automatico` | N (atiende la dieta) | Genera un menú **automático** en `borrador` | «Crear menú» |
 | `POST /menus/manual` | J | Crea un menú **manual** en `borrador` | «Crear menú» |
 | `PUT /menus/{id}` | N (creador) o J | Edita un menú en `borrador` o `rechazado` | — |
@@ -517,7 +517,7 @@ Reglas:
 | `POST /menus/{id}/enviar-revision` | N (creador) o J | Pasa de `borrador` o `rechazado` a `pendiente` | — |
 | `POST /menus/{id}/revision` | J | Aprueba o rechaza un menú `pendiente` | `validarMenu` |
 
-Un paciente o el administrador no usan estas rutas: `GET /menus` les devuelve una lista vacía (o `403` si piden una `id_dieta`) y `GET /menus/{id}`, un `403`. El paciente ve sus menús desde las asignaciones (6.7).
+El paciente no accede a estas rutas: `GET /menus` le devuelve una lista vacía (o `403` si pide una `id_dieta`) y `GET /menus/{id}`, un `403`; ve sus menús desde las asignaciones (6.7). El administrador puede consultar todos los menús, pero no crear, editar, eliminar ni revisar menús.
 
 **`MenuDetalle`**: `Menu` más:
 
@@ -865,7 +865,7 @@ Qué rutas usa cada pantalla del frontend, para repartir y comprobar el trabajo.
 | `/jefe/grupos`, `/grupos/:id`, `/grupos/nuevo` | `GET/POST/PUT/DELETE /grupos` |
 | `/admin/usuarios` | `GET/POST/PUT/DELETE /usuarios`, `POST /pacientes`, `POST /pacientes/{id}/activar` |
 | `/admin/solicitudes` | `GET /solicitudes` |
-| `/reportes/*` | `GET /reportes/*`, `GET /dietas?estado=guardado`, `GET /nutricionistas` |
+| `/reportes/*` | `GET /reportes/*`, `GET /dietas?estado=guardado`, `GET /nutricionistas`; los reportes son de solo lectura y también están disponibles para el administrador |
 
 ---
 
@@ -912,5 +912,6 @@ Donde dos peticiones simultáneas podrían saltarse una comprobación (por ejemp
 | 1.1 | 2026-12-07 | Se ajusta a lo implementado en menús, asignaciones, consumos, valoraciones, solicitudes y reportes. **Cambios que afectan al frontend:** (1) `POST /solicitudes/revalorizacion` ya no recibe `id_menu_asignado`: el nutricionista elige la asignación al atender, y `POST /solicitudes/{id}/atender` exige entonces `id_menu_asignado` y `puntuacion` en una revalorización; (2) el reporte 6 cambia de forma: `por_dieta` (con el coeficiente de Pearson de cada dieta), `top_rechazados` y `revalorizaciones` (`aceptacion` y `valoracion` frente a la sala); `id_dieta` pasa a ser opcional y se añade `min_consumos`; (3) los reportes 1, 3 y 4 añaden campos (`estado`; `dieta`; `id_paciente`, `consumos`, `tasa_aceptacion` y `aceptados`) y una tasa sin consumos es `null`. **Otros:** código `CONSUMO_DUPLICADO`; `NUTRICIONISTA_NO_AUTORIZADO` también al valorar y al atender una revalorización; `GET /pacientes/{id}/consumos` incluye `id_menu_asignado`; las valoraciones listadas incluyen `paciente`; `PUT /menus/{id}` conserva los grupos requeridos si no se envían y trata una lista vacía como todos los de la dieta; el administrador no accede a los datos clínicos de los pacientes (asignaciones, consumos y valoraciones) |
 | 1.2 | 2026-12-09 | Caché. `GET /dietas/{id}/disponibilidad-calorica` añade `alimentos_por_nivel` (los tres niveles calóricos con los alimentos distintos de los menús aprobados), fija cómo se tratan los menús y alimentos sin calorías y qué es `calculado_en`, y responde `503 FICHAS_NO_DISPONIBLES` (código nuevo) si MongoDB no responde. Sección 8: claves, caducidades e invalidaciones al día, protección contra avalanchas (candado en Redis), tiempo máximo de Redis y límite conocido. **Frontend:** solo se añade `alimentos_por_nivel` y el código `503`; no se elimina ni se renombra nada |
 | 1.3 | 2026-12-15 | `GET /solicitudes` permite al administrador consultar todas las solicitudes; `recibidas=true` conserva el filtro de solicitudes dirigidas al usuario actual |
+| 1.4 | 2026-12-15 | El administrador puede consultar todos los menús (`GET /menus`, con o sin `id_dieta`, y `GET /menus/{id}`) y todas las dietas guardadas con `autorizadas=true`. No se amplía su acceso a las rutas de asignaciones, consumos ni valoraciones individuales |
 
 Todo cambio en rutas, campos o códigos de error se anota aquí y se avisa al otro equipo antes de integrarlo.

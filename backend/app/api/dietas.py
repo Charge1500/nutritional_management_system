@@ -23,7 +23,9 @@ def list_diets(
     user: dict = Depends(get_current_user),
 ):
     if authorized:
-        # Solo las guardadas que atiende el usuario actual.
+        # El administrador consulta todas las dietas guardadas.
+        if user["rol"] == "admin":
+            return dieta_service.list_diets(db, "guardado")
         return dieta_service.list_diets(db, "guardado", attended_by=user["id_usuario"])
     return dieta_service.list_diets(db, state)
 

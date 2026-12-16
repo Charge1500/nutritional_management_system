@@ -4,7 +4,7 @@ Aplicación web para administrar dietas y menús nutricionales. El sistema permi
 
 ## Roles
 
-- **Administrador:** gestiona cuentas y activa pacientes.
+- **Administrador:** gestiona cuentas y activa pacientes; consulta catálogos, dietas, menús e informes, pero no datos clínicos individuales.
 - **Jefe de nutrición:** administra grupos y dietas, y revisa y aprueba menús.
 - **Nutricionista:** administra pacientes y alimentos, prepara menús y realiza valoraciones.
 - **Paciente:** consulta sus menús, registra consumos y revisa sus valoraciones.
