@@ -2,6 +2,13 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { ROLE_LABELS } from '../data/roles';
 
+/// <summary>
+/// Barra superior fija con marca NutriVital, nombre y rol del usuario
+/// autenticado, botón hamburguesa (visible en móvil) para abrir el sidebar y
+/// botón de cerrar sesión. Al cerrar sesión navega a /login con replace para
+/// no dejar en el historial la ruta protegida anterior.
+/// </summary>
+/// <param name="toggleSidebar">Callback para abrir/cerrar el sidebar en móvil.</param>
 export const Navbar = ({ toggleSidebar }) => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();

@@ -1,20 +1,14 @@
 import { createContext, useContext, useState, useCallback, useMemo } from 'react';
-import { isValidRole, ROLES } from '../data/roles';
+import { isValidRole } from '../data/roles';
 import { api, TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from '../services/api';
 
 const AuthContext = createContext(null);
 
-const DEVELOPMENT_PASSWORD = 'Menus2026!';
-
-// uentas de prueba utilizadas exclusivamente en desarrollo
-const DEVELOPMENT_USERS_BY_ROLE = Object.freeze({
-    [ROLES.PACIENTE]: 'ana.perez@menus.local',
-    [ROLES.NUTRICIONISTA]: 'elena.torres@menus.local',
-    [ROLES.JEFE]: 'alberto.cabrera@menus.local',
-    [ROLES.ADMIN]: 'marta.quesada@menus.local',
-});
-
-// Elimina el token y el usuario guardados
+/// <summary>
+/// Elimina el token y el usuario guardados en localStorage.
+/// Se invoca al invalidar sesión: logout, JWT caducado, respuesta inválida
+/// del backend o error de almacenamiento.
+/// </summary>
 const clearStoredSession = () => {
     try {
         localStorage.removeItem(TOKEN_STORAGE_KEY);
@@ -24,7 +18,14 @@ const clearStoredSession = () => {
     }
 };
 
-// Devuelve una copia del usuario sin ningún campo de contraseña
+/// <summary>
+/// Devuelve una copia del usuario sin ningún campo relacionado con contraseña.
+/// Se borran "contrasena", "contrasenna" y "password" porque el backend usa
+/// "contrasena", los datos antiguos de mock usaban "contrasenna" y algunos
+/// endpoints podrían devolver "password". La sesión nunca debe guardar secretos.
+/// </summary>
+/// <param name="rawUser">Usuario tal como viene del backend o de localStorage.</param>
+/// <returns>Copia del usuario sin campos de contraseña.</returns>
 const toSession = (rawUser) => {
     const session = { ...rawUser };
 
@@ -35,9 +36,14 @@ const toSession = (rawUser) => {
     return session;
 };
 
-// Recupera la sesión almacenada.
-// Solo se acepta si existen tanto el JWT como el usuario
-// Lee la sesión guardada, devuelve null si no existe, está corrupta o tiene un rol inválido
+/// <summary>
+/// Recupera la sesión guardada al inicializar el AuthProvider.
+/// Solo se acepta si existen tanto el JWT como el usuario y si el rol es
+/// válido. Cualquier otra situación (datos corruptos, rol desconocido,
+/// contraseñas residuales de sesiones antiguas) limpia el almacenamiento y
+/// devuelve null para forzar el login.
+/// </summary>
+/// <returns>Usuario de sesión saneado, o null si no hay sesión válida.</returns>
 const readSession = () => {
   try {
     const token = localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -74,7 +80,15 @@ const readSession = () => {
   }
 };
 
-// Convierte los errores de FastAPI al formato utilizado por Login.jsx
+/// <summary>
+/// Convierte un error de FastAPI (o de red) al formato que consumen los
+/// componentes de login: { user, error, message, fields }.
+/// "error" es el código de negocio (p. ej. CREDENCIALES_INVALIDAS) y
+/// "message" es el texto mostrado al usuario. Si no hay código, se usa
+/// ERROR_CONEXION para distinguir fallos de red de rechazos del backend.
+/// </summary>
+/// <param name="error">Error capturado de Axios.</param>
+/// <returns>{ user: null, error, message, fields }.</returns>
 const getAuthError = (error) => {
     const data = error.response?.data;
 
@@ -86,13 +100,26 @@ const getAuthError = (error) => {
     };
 };
 
+/// <summary>
+/// Provee el contexto de autenticación a la aplicación.
+/// Persiste la sesión en localStorage (JWT + usuario saneado) y expone
+/// login y logout como funciones estables.
+/// </summary>
+/// <param name="children">Árbol de componentes que consumen el contexto.</param>
 export const AuthProvider = ({ children }) => {
 
   // Recupera la sesión existente al inicializar el proveedor
   const [user, setUser] = useState(readSession);
   
-  // Inicia una sesión a partir de la respuesta de FastAPI
-  // Mantiene el formato { user, error } de Login.jsx
+/// <summary>
+/// Inicia sesión a partir de la respuesta de FastAPI.
+/// Valida que la respuesta contenga un access_token no vacío y un usuario con
+/// rol válido antes de persistir. Si la respuesta es inválida o localStorage
+/// no está disponible, limpia el almacenamiento y devuelve { user: null, error }
+/// para que el componente de login muestre el mensaje.
+/// </summary>
+/// <param name="data">Respuesta de POST /auth/login: { access_token, usuario }.</param>
+/// <returns>{ user, error } o { user: null, error, message }.</returns>
   const startSession = useCallback((data) => {
     const accessToken = data?.access_token;
     const rawUser = data?.usuario;
@@ -145,8 +172,14 @@ export const AuthProvider = ({ children }) => {
         };
   }, []);
 
-  //  Inicio de sesión con POST /auth/login
-  // El identificador puede ser un correo o un ID de usuario
+/// <summary>
+/// Inicia sesión mediante POST /auth/login con identificador (correo o id)
+/// y contraseña. Devuelve el mismo formato { user, error, message } que
+/// startSession para que el login pueda mostrar el error del backend.
+/// </summary>
+/// <param name="identifier">Correo electrónico o id_usuario.</param>
+/// <param name="password">Contraseña en claro (se envía al backend por HTTPS).</param>
+/// <returns>{ user, error, message, fields }.</returns>
 
   const login = useCallback(async (identifier, password) => {
       try {
@@ -164,42 +197,9 @@ export const AuthProvider = ({ children }) => {
         }
     }, [startSession]);
 
-  // Activación de cuenta con POST /auth/activar
-  // El backend devuelve también el token y el usuario de la sesión
-
-  const firstTimeSetup = useCallback(async (id, newEmail, newPassword) => {
-    try {
-            const response = await api.post(
-                '/auth/activar',
-                {
-                    id_usuario: Number(id),
-                    email: String(newEmail).trim().toLowerCase(),
-                    contrasena: newPassword,
-                },
-            );
-            return startSession(response.data);
-        } catch (error) {
-            return getAuthError(error);
-        }
-    }, [startSession]);
-
-  // acceso rápido por rol para desarrollo usando login del backend
-  const loginAsRole = useCallback(async (rol) => {
-      if (!import.meta.env.DEV) {
-        return { user: null, error: 'ONLY_IN_DEVELOP', }; }
-
-      const identifier = DEVELOPMENT_USERS_BY_ROLE[rol];
-
-        if (!identifier) {
-            return {
-                user: null,
-                error: 'ROL_NOT_FOUND',
-            };
-        }
-        return login(identifier, DEVELOPMENT_PASSWORD);
-    }, [login]);
-
-  // Cierra la sesión tanto en el estado de React como en localStorage
+/// <summary>
+/// Cierra la sesión en el estado de React y en localStorage.
+/// </summary>
   const logout = useCallback(() => {
         setUser(null);
         clearStoredSession();
@@ -208,12 +208,17 @@ export const AuthProvider = ({ children }) => {
 
   // Funciones compartidas con los componentes de la aplicación
   const value = useMemo(() => 
-    ({ user, login, logout, firstTimeSetup, loginAsRole }),
-    [user, login, logout, firstTimeSetup, loginAsRole],
+    ({ user, login, logout,  }),
+    [user, login, logout, ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
+/// <summary>
+/// Hook de acceso al contexto de autenticación. Falla explícitamente si se
+/// usa fuera de AuthProvider, para detectar errores de composición temprano.
+/// </summary>
+/// <returns>Contexto { user, login, logout}.</returns>
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {

@@ -18,6 +18,8 @@ export const NAV_LINKS_BY_ROLE = Object.freeze({
     { name: 'Reportes', path: '/reportes' },
     { name: 'Valoraciones', path: '/nutricionista/valoraciones' },
     { name: 'Solicitudes', path: '/nutricionista/solicitudes' },
+   { name: 'Asignaciones', path: '/nutricionista/asignaciones' },
+   { name: 'Consumos', path: '/nutricionista/consumos' },
   ],
   [ROLES.JEFE]: [
     { name: 'Dashboard', path: '/jefe' },
@@ -27,19 +29,23 @@ export const NAV_LINKS_BY_ROLE = Object.freeze({
   
   
     { name: 'Alimentos', path: '/nutricionista/alimentos' },
+     { name: 'Dietas', path: '/jefe/dietas' },
+    { name: 'Grupos', path: '/jefe/grupos' },
  
     { name: 'Valoraciones', path: '/nutricionista/valoraciones' },
     { name: 'Solicitudes', path: '/nutricionista/solicitudes' },
+     { name: 'Asignaciones', path: '/nutricionista/asignaciones' },
+        { name: 'Consumos', path: '/nutricionista/consumos' },
 
     //Funciones exclusivas de validación y gestión del Jefe
 
-    { name: 'Dietas', path: '/jefe/dietas' },
-    { name: 'Grupos', path: '/jefe/grupos' },
+   
     { name: 'Reportes', path: '/reportes' },
   ],
   [ROLES.ADMIN]: [
     { name: 'Dashboard', path: '/admin' },
     { name: 'Usuarios', path: '/admin/usuarios' },
+    { name: 'Activación de cuentas', path: '/admin/usuarios/pendientes' },
     { name: 'Duplicados de alimentos', path: '/admin/alimentos' },
     { name: 'Reportes', path: '/reportes' },
     { name: 'Solicitudes', path: '/admin/solicitudes' },

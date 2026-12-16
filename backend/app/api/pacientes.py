@@ -6,8 +6,8 @@ from app.core.errors import AppError, sin_permiso
 from app.core.postgres import get_db
 from app.schemas.auth import UsuarioOut
 from app.schemas.catalogo import DietOut
-from app.schemas.usuario import AccountState, EnrollmentIn, PatientIn
-from app.services import account_service, enrollment_service
+from app.schemas.usuario import AccountState, ActivatePatientIn, EnrollmentIn, PatientIn
+from app.services import account_service, auth_service, enrollment_service
 
 router = APIRouter(prefix="/pacientes", tags=["Pacientes"])
 
@@ -21,6 +21,16 @@ def register_patient(
     data: PatientIn, db: Connection = Depends(get_db), user: dict = Depends(require_role("nutricionista", "admin"))
 ):
     return account_service.register_patient(db, user, data.nombre, data.edad, data.sala, data.email)
+
+
+@router.post("/{patient_id}/activar", response_model=UsuarioOut)
+def activate_patient(
+    patient_id: int,
+    data: ActivatePatientIn,
+    db: Connection = Depends(get_db),
+    user: dict = Depends(require_role("admin")),
+):
+    return auth_service.activar_cuenta(db, patient_id, data.email, data.contrasena)
 
 
 @router.get("", response_model=list[UsuarioOut])

@@ -38,15 +38,32 @@ import { AdminHome } from '../pages/Admin/AdminHome';
 import { AdminUsers } from '../pages/Admin/AdminUsers';
 import { AdminUserForm } from '../pages/Admin/AdminUserForm';
 import { AdminDuplicateFoods } from '../pages/Admin/AdminDuplicateFoods';
+import { AdminPendingAccounts } from '../pages/Admin/AdminPendingAccounts';
 
-// Componente temporal: cada *compañero* lo sustituye por su página real
-const Placeholder = ({ title }) => (
-  <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
-    <h1 className="text-2xl font-bold text-gray-800">{title}</h1>
-    <p className="mt-2 text-gray-600">Pantalla en construcción por el equipo.</p>
-  </div>
-);
+/// <summary>
+/// Placeholder temporal para rutas aún no implementadas por el equipo.
+/// Se reemplaza por la página real cuando algún integrante la termina.
+/// </summary>
+/// <param name="title">Título visible en la pantalla.</param>
+import NutritionistRequests from '../pages/Solicitudes/NutritionistRequests';
+import { AdminRequests } from '../pages/Admin/AdminRequests';
+import { NutritionistValorations } from '../pages/Valoraciones/NutritionistValorations ';
+import NutritionistAssignments from '../pages/Assignment/NutritionistAssignments';
+import NutritionistValoracionForm from '../pages/Valoraciones/NutritionistValoracionForm';
+import AttendRevaluation from '../pages/Valoraciones/AttendRevaluation ';
+import AssignmentDetails from '../pages/Assignment/AssignmentDetails';
+import { NutritionistPatientConsumption } from '../pages/Consumos/NutritionistPatientConsumption';
 
+
+/// <summary>
+/// Árbol de rutas de la aplicación con tres niveles de protección:
+/// 1) rutas públicas (login, raíz → login);
+/// 2) ProtectedRoute sin allowedRoles exige sesión;
+/// 3) ProtectedRoute con allowedRoles exige rol específico.
+/// El DashboardLayout (navbar + sidebar) envuelve todas las rutas privadas.
+/// Cualquier URL desconocida redirige a /login, que a su vez reenvía al
+/// dashboard si hay sesión activa.
+/// </summary>
 export function AppRoutes() {
   return (
     <Routes>
@@ -74,7 +91,6 @@ export function AppRoutes() {
             <Route path="/nutricionista/alimentos" element={<NutritionistFood />} />
             <Route path="/nutricionista/alimentos/nuevo" element={<FoodForm />} />
             <Route path="/nutricionista/alimentos/:id/editar" element={<FoodForm />} />
-            <Route path="/nutricionista/ficha-nutricional" element={<Placeholder title="Fichas Nutricionales" />} />
             <Route path="/nutricionista/menus" element={<NutritionistMenu />} />
             <Route path="/nutricionista/menus/nuevo" element={<MenusAutomaticForm />} />
             <Route
@@ -82,12 +98,23 @@ export function AppRoutes() {
               element={<NutritionalInfoForm />}
             />
             <Route path="/nutricionista/menus/:id" element={<MenuDetails />} />
-            <Route path="/nutricionista/menus/:id/editar" element={ <MenuEdit/> }/>
-            <Route path="/nutricionista/valoraciones" element={<Placeholder title="Gestión de Valoraciones" />} />
-            <Route path="/nutricionista/solicitudes" element={<Placeholder title="Solicitudes de Pacientes" />} />
+            <Route path="/nutricionista/menus/:id/editar" element={<MenuEdit />} />
+            <Route path="/nutricionista/valoraciones" element={<NutritionistValorations />} />
+            <Route path="/nutricionista/valoraciones/nuevo" element={<NutritionistValoracionForm />} />
+            <Route path="/nutricionista/solicitudes" element={<NutritionistRequests />} />
+            <Route
+              path="/nutricionista/solicitudes/:idSolicitud/atender"
+              element={<AttendRevaluation />}
+            />
             <Route path="/nutricionista/dietas/:id" element={<DietDetails />} />
             <Route path="/nutricionista/alimentos/:id" element={<FoodDetails />} />
+            <Route path="/nutricionista/asignaciones" element={<NutritionistAssignments />} />
+            <Route path="/nutricionista/asignaciones/:id" element={<AssignmentDetails/>}/>
+               
+               <Route path="/nutricionista/consumos" element={<NutritionistPatientConsumption/>}/>
           </Route>
+
+
 
           {/* Rutas exclusivas para Jefe de Nutrición */}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.JEFE]} />}>
@@ -104,11 +131,13 @@ export function AppRoutes() {
           </Route>
           {/*Rutas exclusivas para Admin*/}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
-          <Route path="/admin" element={<AdminHome />} />
-          <Route path="/admin/usuarios" element={<AdminUsers />} />
+            <Route path="/admin" element={<AdminHome />} />
+            <Route path="/admin/usuarios" element={<AdminUsers />} />
             <Route path="/admin/usuarios/nuevo" element={<AdminUserForm />} />
-           <Route path="/admin/alimentos" element={<AdminDuplicateFoods />} />
-            <Route path="/admin/solicitudes" element={<Placeholder title="Auditoría de Solicitudes" />} />
+            <Route path="/admin/usuarios/:id/editar" element={<AdminUserForm />} />
+            <Route path="/admin/usuarios/pendientes" element={<AdminPendingAccounts />} />
+            <Route path="/admin/alimentos" element={<AdminDuplicateFoods />} />
+            <Route path="/admin/solicitudes" element={<AdminRequests />} />
           </Route>
 
           {/* Ruta compartida por varios roles */}

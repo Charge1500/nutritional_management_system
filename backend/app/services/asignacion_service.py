@@ -10,10 +10,12 @@ from app.services import dieta_service
 
 _SELECT_ASSIGNMENT = """
 SELECT ma.id_menu_asignado, ma.id_menu, ma.id_paciente, ma.id_nutricionista, ma.fecha_asignacion,
-       m.nombre_menu, m.estado AS estado_menu, m.origen, d.id_dieta, d.nombre_dieta, d.programa
+       m.nombre_menu, m.estado AS estado_menu, m.origen, d.id_dieta, d.nombre_dieta, d.programa,
+       un.nombre AS nombre_nutricionista
 FROM menu_asignado ma
 JOIN menu m ON m.id_menu = ma.id_menu
 JOIN dieta d ON d.id_dieta = m.id_dieta
+JOIN usuario un ON un.id_usuario = ma.id_nutricionista
 """
 
 
@@ -25,6 +27,7 @@ def _assignment_item(row) -> dict:
         "id_paciente": row["id_paciente"],
         "id_nutricionista": row["id_nutricionista"],
         "fecha_asignacion": row["fecha_asignacion"],
+        "nutricionista": {"id_usuario": row["id_nutricionista"], "nombre": row["nombre_nutricionista"]},
         "menu": {
             "id_menu": row["id_menu"],
             "nombre_menu": row["nombre_menu"],

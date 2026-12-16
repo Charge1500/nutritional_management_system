@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 
@@ -9,12 +10,17 @@ import {
   eliminarMenu,
   enviarMenuRevision,
 } from "../../services/menuService";
-import { obtenerDetallesMenu } from "../../services/facades/menusFacade";
+import { obtenerDetallesMenu,obtenerPacientesParaAsignarMenu } from "../../services/facades/menusFacade";
 
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { Badge } from "../../components/Badge";
 import { ConfirmModal } from "../../components/ConfirmModal";
+import { useApiError } from "../../hooks/useApiError";
+import ApiError from "../../components/ApiError";
+
+import { asignarMenuAPaciente } from "../../services/asignacionService"; 
+import { MenuAssignmentForm } from "../../components/menus/MenuAssignmentForm";
 
 // Convierte los valores del backend a etiquetas legibles.
 const ETIQUETAS = {
@@ -63,7 +69,7 @@ export const MenuDetails = () => {
 
   const [detalles, setDetalles] = useState(null);
   const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState("");
+  const [intentoCarga, setIntentoCarga] = useState(0);
 
   const [mostrarObservaciones, setMostrarObservaciones] =
     useState(false);
@@ -72,14 +78,55 @@ export const MenuDetails = () => {
   const [errorObservaciones, setErrorObservaciones] = useState("");
   const [procesando, setProcesando] = useState(false);
   const [eliminando, setEliminando] = useState(false);
-  const [errorEliminar, setErrorEliminar] = useState("");
+
   const [mostrarConfirmacionEliminar, setMostrarConfirmacionEliminar] =
     useState(false);
 
   const [mostrarConfirmacionRevision, setMostrarConfirmacionRevision] =
     useState(false);
   const [enviandoRevision, setEnviandoRevision] = useState(false);
-  const [errorRevision, setErrorRevision] = useState("");
+
+  // Estados para la asignación del menú.
+  const [pacientes, setPacientes] = useState([]);
+  const [cargandoPacientes, setCargandoPacientes] = useState(false);
+  const [asignando, setAsignando] = useState(false);
+  const [asignacionExitosa, setAsignacionExitosa] = useState("");
+
+  // Errores independientes por operación.
+  const {
+    error: errorCarga,
+    manejarError: manejarErrorCarga,
+    limpiarErrores: limpiarErrorCarga,
+  } = useApiError();
+
+  const {
+    error: errorEliminar,
+    manejarError: manejarErrorEliminar,
+    limpiarErrores: limpiarErrorEliminar,
+  } = useApiError();
+
+  const {
+    error: errorRevision,
+    manejarError: manejarErrorRevision,
+    limpiarErrores: limpiarErrorRevision,
+  } = useApiError();
+
+  const {
+    error: errorValidacion,
+    manejarError: manejarErrorValidacion,
+    limpiarErrores: limpiarErrorValidacion,
+  } = useApiError();
+  const {
+  error: errorPacientes,
+  manejarError: manejarErrorPacientes,
+  limpiarErrores: limpiarErrorPacientes,
+} = useApiError();
+
+const {
+  error: errorAsignacion,
+  manejarError: manejarErrorAsignacion,
+  limpiarErrores: limpiarErrorAsignacion,
+} = useApiError();
 
   // Permisos del usuario actual.
   const esJefe = user?.rol === ROLES.JEFE;
@@ -91,7 +138,7 @@ export const MenuDetails = () => {
     const cargarDetalles = async () => {
       try {
         setCargando(true);
-        setError("");
+        limpiarErrorCarga();
 
         const resultado = await obtenerDetallesMenu(id);
 
@@ -99,13 +146,8 @@ export const MenuDetails = () => {
           setDetalles(resultado);
         }
       } catch (err) {
-        console.error("Error al obtener los detalles del menú:", err);
-
         if (componenteActivo) {
-          setError(
-            err.response?.data?.mensaje ||
-            "No fue posible cargar los detalles del menú."
-          );
+          manejarErrorCarga(err);
         }
       } finally {
         if (componenteActivo) {
@@ -119,7 +161,69 @@ export const MenuDetails = () => {
     return () => {
       componenteActivo = false;
     };
-  }, [id]);
+  }, [id, intentoCarga, manejarErrorCarga, limpiarErrorCarga]);
+
+  // Obtiene los pacientes de la dieta cuando el usuario
+// tiene permiso para asignar un menú aprobado.
+useEffect(() => {
+  if (!detalles?.menu || !detalles?.dieta) return;
+
+  const { menu } = detalles;
+
+  const idCreador =
+    menu.id_creador ??
+    menu.id_usuario_creador ??
+    menu.creador?.id_usuario;
+
+  const esCreador =
+    Number(idCreador) === Number(user?.id_usuario);
+
+  const puedeAsignar =
+    menu.estado === "aprobado" && (esJefe || esCreador);
+
+  if (!puedeAsignar) return;
+
+  let componenteActivo = true;
+
+  const cargarPacientes = async () => {
+    try {
+      setCargandoPacientes(true);
+      limpiarErrorPacientes();
+
+      const resultado = await obtenerPacientesParaAsignarMenu(
+        detalles.dieta.id_dieta
+      );
+
+      if (componenteActivo) {
+        setPacientes(
+          resultado.filter(
+            (paciente) => paciente.estado_cuenta === "activa"
+          )
+        );
+      }
+    } catch (err) {
+      if (componenteActivo) {
+        manejarErrorPacientes(err);
+      }
+    } finally {
+      if (componenteActivo) {
+        setCargandoPacientes(false);
+      }
+    }
+  };
+
+  cargarPacientes();
+
+  return () => {
+    componenteActivo = false;
+  };
+}, [
+  detalles,
+  user?.id_usuario,
+  esJefe,
+  limpiarErrorPacientes,
+  manejarErrorPacientes,
+]);
 
   // Estados de carga y error.
   if (cargando) {
@@ -132,7 +236,7 @@ export const MenuDetails = () => {
     );
   }
 
-  if (error || !detalles) {
+  if (errorCarga || !detalles) {
     return (
       <section className="space-y-4">
         <div>
@@ -140,9 +244,18 @@ export const MenuDetails = () => {
             Menú no encontrado
           </h1>
 
-          <p className="mt-2 text-sm text-content-muted">
-            {error || "No se encontró el menú solicitado."}
-          </p>
+          {errorCarga ? (
+            <ApiError
+              mensaje={errorCarga.mensaje}
+              onRetry={() =>
+                setIntentoCarga((actual) => actual + 1)
+              }
+            />
+          ) : (
+            <p className="mt-2 text-sm text-content-muted">
+              No se encontró el menú solicitado.
+            </p>
+          )}
         </div>
 
         <Button variant="outline" onClick={() => navigate(-1)}>
@@ -154,9 +267,7 @@ export const MenuDetails = () => {
 
   const { menu, dieta } = detalles;
 
-
   // Permisos para eliminar el menú.
-
   const idCreador =
     menu.id_creador ??
     menu.id_usuario_creador ??
@@ -168,10 +279,12 @@ export const MenuDetails = () => {
   const esBorrador = menu.estado === "borrador";
   const esRechazado = menu.estado === "rechazado";
 
+  // Permiso para asignar un menú aprobado.
+const puedeAsignarMenu =
+  menu.estado === "aprobado" && (esJefe || esCreador);
   // Permiso general: el jefe o el nutricionista creador pueden gestionar el menú.
-  const puedeGestionarMenu = (esJefe || esCreador ) &&(esBorrador || esRechazado);
-
-
+  const puedeGestionarMenu =
+    (esJefe || esCreador) && (esBorrador || esRechazado);
 
   // Información proporcionada directamente por el backend.
   const alimentos = menu.alimentos || [];
@@ -189,13 +302,13 @@ export const MenuDetails = () => {
         new Date(b.fecha_revision) - new Date(a.fecha_revision)
     )[0] || null;
 
-
+  // Elimina el menú.
   const gestionarEliminacion = async () => {
     if (!puedeGestionarMenu || eliminando) return;
 
     try {
       setEliminando(true);
-      setErrorEliminar("");
+      limpiarErrorEliminar();
 
       await eliminarMenu(menu.id_menu);
 
@@ -203,13 +316,7 @@ export const MenuDetails = () => {
         state: { actualizar: true },
       });
     } catch (err) {
-      console.error("Error al eliminar el menú:", err);
-
-      setErrorEliminar(
-        err.response?.data?.mensaje ||
-        err.response?.data?.detail ||
-        "No fue posible eliminar el menú."
-      );
+      manejarErrorEliminar(err);
     } finally {
       setEliminando(false);
     }
@@ -217,7 +324,6 @@ export const MenuDetails = () => {
 
   // Envía el menú al proceso de revisión.
   const gestionarEnvioRevision = async () => {
-    // Se vuelve a comprobar el permiso y el estado antes de llamar al backend.
     const estadoPermiteEnvio =
       menu.estado === "borrador" || menu.estado === "rechazado";
 
@@ -227,22 +333,15 @@ export const MenuDetails = () => {
 
     try {
       setEnviandoRevision(true);
-      setErrorRevision("");
+      limpiarErrorRevision();
 
-      // El endpoint solo necesita el ID; no recibe body.
       await enviarMenuRevision(menu.id_menu);
 
       navigate(esJefe ? "/jefe/menus" : "/nutricionista/menus", {
         state: { actualizar: true },
       });
     } catch (err) {
-      console.error("Error al enviar el menú a revisión:", err);
-
-      setErrorRevision(
-        err.response?.data?.mensaje ||
-        err.response?.data?.detail ||
-        "No fue posible enviar el menú a revisión."
-      );
+      manejarErrorRevision(err);
     } finally {
       setEnviandoRevision(false);
     }
@@ -264,6 +363,7 @@ export const MenuDetails = () => {
     try {
       setProcesando(true);
       setErrorObservaciones("");
+      limpiarErrorValidacion();
 
       await validarMenu(menu.id_menu, {
         resultado,
@@ -272,16 +372,32 @@ export const MenuDetails = () => {
 
       navigate("/jefe/menus");
     } catch (err) {
-      console.error("Error al validar el menú:", err);
-
-      setErrorObservaciones(
-        err.response?.data?.mensaje ||
-        "No fue posible registrar la revisión."
-      );
+      manejarErrorValidacion(err);
     } finally {
       setProcesando(false);
     }
   };
+
+  // Asigna el menú seleccionado a un paciente.
+const gestionarAsignacion = async (datosAsignacion) => {
+  if (!puedeAsignarMenu || asignando) return;
+
+  try {
+    setAsignando(true);
+    limpiarErrorAsignacion();
+    setAsignacionExitosa("");
+
+    await asignarMenuAPaciente(datosAsignacion);
+
+    setAsignacionExitosa(
+      "El menú se asignó correctamente al paciente."
+    );
+  } catch (err) {
+    manejarErrorAsignacion(err);
+  } finally {
+    setAsignando(false);
+  }
+};
 
   return (
     <section className="space-y-6">
@@ -319,47 +435,43 @@ export const MenuDetails = () => {
 
           <Badge status={menu.estado} />
 
-          {(puedeGestionarMenu) && (
+          {puedeGestionarMenu && (
             <div className="flex flex-wrap gap-2 sm:justify-end">
-              
-                <Button
-                  variant="health"
-                  onClick={() =>
-                    navigate(`/nutricionista/menus/${menu.id_menu}/editar`)
-                  }
-                  disabled={eliminando || enviandoRevision || procesando}
-                >
-                  Editar menú
-                </Button>
-              
 
-             
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setErrorRevision("");
-                    setMostrarConfirmacionRevision(true);
-                  }}
-                  disabled={eliminando || enviandoRevision || procesando}
-                  className="border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 focus:ring-blue-500"
-                >
-                  Enviar a revisión
-                </Button>
-            
+              <Button
+                variant="health"
+                onClick={() =>
+                  navigate(`/nutricionista/menus/${menu.id_menu}/editar`)
+                }
+                disabled={eliminando || enviandoRevision || procesando}
+              >
+                Editar menú
+              </Button>
 
-          
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setErrorEliminar("");
-                    setMostrarConfirmacionEliminar(true);
-                  }}
-                  disabled={eliminando || enviandoRevision || procesando}
-                  className="border-red-200 bg-red-50 text-red-700 hover:bg-red-100 focus:ring-red-500"
-                >
-                  Eliminar menú
-                </Button>
-            
+              <Button
+                variant="outline"
+                onClick={() => {
+                  limpiarErrorRevision();
+                  setMostrarConfirmacionRevision(true);
+                }}
+                disabled={eliminando || enviandoRevision || procesando}
+                className="border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 focus:ring-blue-500"
+              >
+                Enviar a revisión
+              </Button>
+
+              <Button
+                variant="outline"
+                onClick={() => {
+                  limpiarErrorEliminar();
+                  setMostrarConfirmacionEliminar(true);
+                }}
+                disabled={eliminando || enviandoRevision || procesando}
+                className="border-red-200 bg-red-50 text-red-700 hover:bg-red-100 focus:ring-red-500"
+              >
+                Eliminar menú
+              </Button>
+
             </div>
           )}
         </div>
@@ -496,7 +608,29 @@ export const MenuDetails = () => {
 
         </div>
       </Card>
+{/* Asignación del menú */}
+{puedeAsignarMenu && (
+  <div className="space-y-3">
+    <MenuAssignmentForm
+      idMenu={menu.id_menu}
+      nombreMenu={menu.nombre_menu}
+      pacientes={pacientes}
+      cargando={cargandoPacientes}
+      error={errorPacientes?.mensaje || ""}
+      errorAsignacion={errorAsignacion?.mensaje || ""}
+      asignando={asignando}
+      onAsignar={gestionarAsignacion}
+    />
 
+    {asignacionExitosa && (
+      <div className="rounded-lg border border-green-200 bg-green-50 p-4">
+        <p className="text-sm font-medium text-green-700">
+          {asignacionExitosa}
+        </p>
+      </div>
+    )}
+  </div>
+)}
       {/* Grupos nutricionales */}
       <Card className="space-y-5">
         <div>
@@ -795,7 +929,10 @@ export const MenuDetails = () => {
 
               <Button
                 variant="outline"
-                onClick={() => setMostrarObservaciones(true)}
+                onClick={() => {
+                  limpiarErrorValidacion();
+                  setMostrarObservaciones(true);
+                }}
                 disabled={procesando}
               >
                 Rechazar menú
@@ -829,6 +966,10 @@ export const MenuDetails = () => {
                     {errorObservaciones}
                   </p>
                 )}
+
+                {errorValidacion && (
+                  <ApiError mensaje={errorValidacion.mensaje} />
+                )}
               </div>
 
               <div className="flex flex-wrap gap-3">
@@ -839,6 +980,7 @@ export const MenuDetails = () => {
                     setMostrarObservaciones(false);
                     setObservaciones("");
                     setErrorObservaciones("");
+                    limpiarErrorValidacion();
                   }}
                 >
                   Cancelar
@@ -855,10 +997,14 @@ export const MenuDetails = () => {
           )}
         </Card>
       )}
+
       <ConfirmModal
         abierto={mostrarConfirmacionRevision}
         titulo="Enviar menú a revisión"
-        mensaje={errorRevision || `¿Estás segura de que deseas enviar el menú "${menu.nombre_menu}" a revisión? El menú pasará al estado pendiente y quedará a la espera de la evaluación del jefe de nutrición.`}
+        mensaje={
+          errorRevision?.mensaje ||
+          `¿Estás segura de que deseas enviar el menú "${menu.nombre_menu}" a revisión? El menú pasará al estado pendiente y quedará a la espera de la evaluación del jefe de nutrición.`
+        }
         textoConfirmar="Sí, enviar a revisión"
         textoCancelar="Cancelar"
         cargando={enviandoRevision}
@@ -866,22 +1012,29 @@ export const MenuDetails = () => {
         onCancelar={() => {
           if (!enviandoRevision) {
             setMostrarConfirmacionRevision(false);
-            setErrorRevision("");
+            limpiarErrorRevision();
           }
         }}
       />
 
-
       <ConfirmModal
         abierto={mostrarConfirmacionEliminar}
         titulo="Eliminar menú"
-        mensaje={`¿Estás segura de que deseas eliminar el menú "${menu.nombre_menu}"? Esta acción no se puede deshacer.`}
+        mensaje={
+          errorEliminar?.mensaje ||
+          `¿Estás segura de que deseas eliminar el menú "${menu.nombre_menu}"? Esta acción no se puede deshacer.`
+        }
         textoConfirmar="Sí, eliminar"
         textoCancelar="Cancelar"
         cargando={eliminando}
         peligro={true}
         onConfirmar={gestionarEliminacion}
-        onCancelar={() => setMostrarConfirmacionEliminar(false)}
+        onCancelar={() => {
+          if (!eliminando) {
+            setMostrarConfirmacionEliminar(false);
+            limpiarErrorEliminar();
+          }
+        }}
       />
 
     </section>
