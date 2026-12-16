@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Button } from "../../components/Button";
 import { Select } from "../../components/Select";
+import { PatientSelect } from "../../components/patient/PatientFiltro";
 import ApiError from "../../components/ApiError";
 import { ValoracionCard } from "../../components/valoraciones/ValoracionesCard";
 
@@ -66,7 +67,6 @@ export const NutritionistValorations = () => {
           limpiarErrorPacientes();
         }
 
-        // Consultar dietas, pacientes y valoraciones en paralelo.
         const [
           resultadoDietas,
           resultadoPacientes,
@@ -159,23 +159,18 @@ export const NutritionistValorations = () => {
     };
   }, [cargarDatosIniciales, reintentoInicial]);
 
-  // Obtener pacientes disponibles sin duplicados.
-  const todosLosPacientes = useMemo(() => {
-    return pacientes;
-  }, [pacientes]);
-
   // Filtrar pacientes según la dieta seleccionada.
   const pacientesDisponibles = useMemo(() => {
     if (filtroDieta === "todas") {
-      return todosLosPacientes;
+      return pacientes;
     }
 
-    return todosLosPacientes.filter((paciente) =>
+    return pacientes.filter((paciente) =>
       paciente.ids_dietas.includes(Number(filtroDieta))
     );
-  }, [filtroDieta, todosLosPacientes]);
+  }, [filtroDieta, pacientes]);
 
-  // Construir opciones de los selectores.
+  // Construir opciones de dietas.
   const opcionesDietas = useMemo(
     () => [
       {
@@ -188,15 +183,6 @@ export const NutritionistValorations = () => {
       })),
     ],
     [dietas]
-  );
-
-  const opcionesPacientes = useMemo(
-    () =>
-      pacientesDisponibles.map((paciente) => ({
-        value: String(paciente.id_usuario),
-        label: paciente.nombre,
-      })),
-    [pacientesDisponibles]
   );
 
   // Buscar valoraciones aplicando los filtros seleccionados.
@@ -295,10 +281,8 @@ export const NutritionistValorations = () => {
     );
   }
 
-  // Renderizado principal.
   return (
     <div className="space-y-6">
-
       {/* Encabezado */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -353,7 +337,6 @@ export const NutritionistValorations = () => {
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-
           <Select
             id="filtro-dieta"
             label="Dieta"
@@ -365,20 +348,13 @@ export const NutritionistValorations = () => {
             disabled={dietas.length === 0}
           />
 
-          <Select
-            id="filtro-paciente"
-            label="Paciente"
+          <PatientSelect
+            pacientes={pacientesDisponibles}
             value={filtroPaciente}
-            onChange={(event) =>
-              setFiltroPaciente(event.target.value)
-            }
-            options={opcionesPacientes}
-            disabled={
-              cargandoPacientes ||
-              pacientesDisponibles.length === 0
-            }
+            onChange={setFiltroPaciente}
+            disabled={cargandoPacientes}
+            cargando={cargandoPacientes}
           />
-
         </div>
 
         {cargandoPacientes && (

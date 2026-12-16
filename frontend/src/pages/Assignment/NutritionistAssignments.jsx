@@ -12,6 +12,7 @@ import { useApiError } from "../../hooks/useApiError";
 import ApiError from "../../components/ApiError";
 import { Select } from "../../components/Select";
 import { AsignacionCard } from "../../components/asignaciones/AsignacionCard";
+import { PatientSelect } from "../../components/patient/PatientFiltro";
 
 const NutritionistAssignments = () => {
   // Datos
@@ -38,7 +39,7 @@ const NutritionistAssignments = () => {
 
   const { error, manejarError, limpiarErrores } = useApiError();
 
-  // Cargar dietas autorizadas para el filtro.
+  // Cargar dietas autorizadas.
   useEffect(() => {
     let componenteActivo = true;
 
@@ -56,10 +57,7 @@ const NutritionistAssignments = () => {
       } catch (err) {
         const errorNormalizado = manejarError(err);
 
-        if (
-          componenteActivo &&
-          errorNormalizado.tipo !== "cancelacion"
-        ) {
+        if (componenteActivo && errorNormalizado.tipo !== "cancelacion") {
           setOrigenError("dietas");
         }
       } finally {
@@ -76,7 +74,7 @@ const NutritionistAssignments = () => {
     };
   }, [reintentoDietas, manejarError]);
 
-  // Cargar todos los pacientes asociados a las dietas autorizadas.
+  // Cargar pacientes de todas las dietas autorizadas.
   useEffect(() => {
     let componenteActivo = true;
 
@@ -94,10 +92,7 @@ const NutritionistAssignments = () => {
       } catch (err) {
         const errorNormalizado = manejarError(err);
 
-        if (
-          componenteActivo &&
-          errorNormalizado.tipo !== "cancelacion"
-        ) {
+        if (componenteActivo && errorNormalizado.tipo !== "cancelacion") {
           setOrigenError("pacientes");
         }
       } finally {
@@ -143,7 +138,6 @@ const NutritionistAssignments = () => {
       try {
         setCargandoAsignaciones(true);
 
-        // La dieta es opcional.
         const filtros =
           idDieta === "todas"
             ? {}
@@ -160,10 +154,7 @@ const NutritionistAssignments = () => {
       } catch (err) {
         const errorNormalizado = manejarError(err);
 
-        if (
-          componenteActivo &&
-          errorNormalizado.tipo !== "cancelacion"
-        ) {
+        if (componenteActivo && errorNormalizado.tipo !== "cancelacion") {
           setOrigenError("asignaciones");
         }
       } finally {
@@ -243,13 +234,10 @@ const NutritionistAssignments = () => {
     }
   }, [origenError, limpiarErrores]);
 
-  // Opciones de los filtros.
+  // Opciones de dietas.
   const opcionesDietas = useMemo(
     () => [
-      {
-        value: "todas",
-        label: "Todas las dietas",
-      },
+      { value: "todas", label: "Todas las dietas" },
       ...dietas.map((dieta) => ({
         value: String(dieta.id_dieta),
         label: dieta.nombre_dieta,
@@ -258,19 +246,8 @@ const NutritionistAssignments = () => {
     [dietas]
   );
 
-  const opcionesPacientes = useMemo(
-    () =>
-      pacientesFiltrados.map((paciente) => ({
-        value: String(paciente.id_usuario),
-        label: paciente.nombre,
-      })),
-    [pacientesFiltrados]
-  );
-
-  // Renderizado.
   return (
     <div className="space-y-6">
-
       {/* Encabezado */}
       <div>
         <h1 className="text-2xl font-bold text-text-primary">
@@ -289,7 +266,6 @@ const NutritionistAssignments = () => {
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-
           <Select
             label="Dieta"
             id="dieta"
@@ -299,15 +275,13 @@ const NutritionistAssignments = () => {
             disabled={cargandoDietas}
           />
 
-          <Select
-            label="Paciente"
-            id="paciente"
+          <PatientSelect
+            pacientes={pacientesFiltrados}
             value={idPaciente}
-            onChange={(e) => handleCambiarPaciente(e.target.value)}
-            options={opcionesPacientes}
-            disabled={cargandoPacientes || cargandoDietas}
+            onChange={handleCambiarPaciente}
+            disabled={cargandoPacientes}
+            cargando={cargandoPacientes}
           />
-
         </div>
 
         {cargandoPacientes && (
@@ -316,15 +290,13 @@ const NutritionistAssignments = () => {
           </p>
         )}
 
-        {!cargandoPacientes &&
-          !error &&
-          pacientesFiltrados.length === 0 && (
-            <p className="mt-3 text-sm text-text-muted">
-              {idDieta === "todas"
-                ? "No hay pacientes asociados a las dietas autorizadas."
-                : "No hay pacientes asociados a esta dieta."}
-            </p>
-          )}
+        {!cargandoPacientes && !error && pacientesFiltrados.length === 0 && (
+          <p className="mt-3 text-sm text-text-muted">
+            {idDieta === "todas"
+              ? "No hay pacientes asociados a las dietas autorizadas."
+              : "No hay pacientes asociados a esta dieta."}
+          </p>
+        )}
       </div>
 
       {/* Error de API */}
@@ -338,7 +310,6 @@ const NutritionistAssignments = () => {
       {/* Resultados */}
       {idPaciente && (
         <section className="space-y-4">
-
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-lg font-semibold text-text-primary">
@@ -387,7 +358,6 @@ const NutritionistAssignments = () => {
               ))}
             </div>
           )}
-
         </section>
       )}
 
@@ -406,7 +376,6 @@ const NutritionistAssignments = () => {
             </p>
           </div>
         )}
-
     </div>
   );
 };
