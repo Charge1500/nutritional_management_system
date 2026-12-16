@@ -1,9 +1,23 @@
 // este archivo se encarga de la tabla interactiva adptada con Tailwind css
 
-// Traduce la dirección de orden al valor que entienden los lectores de pantalla.
+/// <summary>
+/// Mapa de dirección de orden a valor ARIA para aria-sort. Los lectores de
+/// pantalla esperan "ascending"/"descending"/"none".
+/// </summary>
 const ARIA_SORT = { asc: 'ascending', desc: 'descending' };
 
-// columns: [{ key, label, getText, render? }]  rows: filas con id único
+/// <summary>
+/// Tabla interactiva y ordenable usada por todos los reportes.
+/// Cada encabezado es un <button> para ordenar con teclado (no solo click).
+/// aria-sort informa el estado actual; la flecha (▲/▼/↕) es aria-hidden
+/// para no duplicar la información con el lector de pantalla.
+/// Si rows está vacío muestra emptyMessage en una celda con colSpan.
+/// </summary>
+/// <param name="columns">Definición de columnas: [{ key, label, getText, render? }].</param>
+/// <param name="rows">Filas a mostrar. Deben tener un id único (o id_menu, id_alimento) como key.</param>
+/// <param name="sortConfig">{ key, direction } del orden actual.</param>
+/// <param name="onSort">Callback(key) al hacer clic en un encabezado.</param>
+/// <param name="emptyMessage">Texto mostrado cuando rows está vacío.</param>
 export function ReportTable({ columns, rows, sortConfig, onSort, emptyMessage = 'No hay datos para mostrar.' }) {
   return (
     // overflow-x-auto: en pantallas pequeñas la tabla se desplaza sin romper el diseño

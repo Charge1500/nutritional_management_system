@@ -125,12 +125,17 @@ def create_nutritionist_request(
 def list_requests(
     db: Connection, user: dict, kind: str | None, state: str | None, received_only: bool
 ) -> list[dict]:
-    """Solicitudes que el usuario envió o recibió, de la más reciente a la más antigua."""
-    if received_only:
-        filters = ["s.id_destinatario = :user_id"]
+    """Lista solicitudes del usuario; el administrador puede auditar todas."""
+    if user["rol"] == "admin" and not received_only:
+        filters = []
     else:
-        filters = ["(s.id_remitente = :user_id OR s.id_destinatario = :user_id)"]
-    params: dict = {"user_id": user["id_usuario"]}
+        if received_only:
+            filters = ["s.id_destinatario = :user_id"]
+        else:
+            filters = ["(s.id_remitente = :user_id OR s.id_destinatario = :user_id)"]
+    params: dict = {}
+    if filters:
+        params["user_id"] = user["id_usuario"]
     if kind == "revalorizacion":
         filters.append("sr.id_solicitud IS NOT NULL")
     elif kind == "nutricionista":
@@ -141,7 +146,7 @@ def list_requests(
     rows = db.execute(
         text(
             _SELECT_REQUEST
-            + " WHERE " + " AND ".join(filters)
+            + (" WHERE " + " AND ".join(filters) if filters else "")
             + " ORDER BY s.fecha_solicitud DESC, s.id_solicitud DESC"
         ),
         params,
@@ -185,7 +190,11 @@ def attend_request(
             raise AppError(409, "SOLICITUD_YA_ATENDIDA", "La solicitud ya fue atendida.")
 
         if row["es_revalorizacion"]:
-            valuation = _create_revaluation(db, user, request_id, row["id_remitente"], assignment_id, score, observations)
+            valuation = _get_linked_revaluation(db, request_id, row["id_remitente"], user["id_usuario"])
+            if valuation is None:
+                valuation = _create_revaluation(
+                    db, user, request_id, row["id_remitente"], assignment_id, score, observations
+                )
         db.execute(text("UPDATE solicitud SET estado = 'atendida' WHERE id_solicitud = :id"), {"id": request_id})
         db.commit()
     except Exception:
@@ -194,6 +203,45 @@ def attend_request(
     if valuation is not None:
         cache_delete(recent_valuations_key(row["id_remitente"]))
     return {"solicitud": _get_request(db, request_id), "valoracion": valuation}
+
+
+def _get_linked_revaluation(
+    db: Connection, request_id: int, patient_id: int, nutritionist_id: int
+) -> dict | None:
+    """Recupera una revalorización ya enlazada y comprueba que corresponde a la solicitud."""
+    row = db.execute(
+        text(
+            """
+            SELECT v.id_valoracion, v.id_menu_asignado, v.id_nutricionista,
+                   v.fecha, v.puntuacion, v.observaciones, v.tipo, ma.id_paciente
+            FROM origina o
+            JOIN valoracion_nutricional v ON v.id_valoracion = o.id_valoracion
+            JOIN menu_asignado ma ON ma.id_menu_asignado = v.id_menu_asignado
+            WHERE o.id_solicitud = :request_id
+            """
+        ),
+        {"request_id": request_id},
+    ).mappings().first()
+    if row is None:
+        return None
+    if (
+        row["tipo"] != "revalorizacion"
+        or row["id_paciente"] != patient_id
+        or row["id_nutricionista"] != nutritionist_id
+    ):
+        raise AppError(409, "SOLICITUD_YA_ATENDIDA", "La solicitud ya tiene una valoración asociada.")
+    return {
+        key: row[key]
+        for key in (
+            "id_valoracion",
+            "id_menu_asignado",
+            "id_nutricionista",
+            "fecha",
+            "puntuacion",
+            "observaciones",
+            "tipo",
+        )
+    }
 
 
 def _create_revaluation(
@@ -206,6 +254,8 @@ def _create_revaluation(
     observations: str | None,
 ) -> dict:
     """Crea la valoración de revalorización y la enlaza con su solicitud (Origina)."""
+    if db.execute(text("SELECT 1 FROM origina WHERE id_solicitud = :id"), {"id": request_id}).first():
+        raise AppError(409, "SOLICITUD_YA_ATENDIDA", "La solicitud ya tiene una valoración asociada.")
     missing = {}
     if assignment_id is None:
         missing["id_menu_asignado"] = "Obligatorio al atender una revalorización."

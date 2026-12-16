@@ -10,5 +10,6 @@ BEGIN;
 \ir postgres/migrations/02_entities.sql
 \ir postgres/migrations/03_relationships.sql
 \ir postgres/seeds/01_mock_data.sql
+\ir postgres/migrations/04_repair_revaluation_request_states.sql
 
 COMMIT;

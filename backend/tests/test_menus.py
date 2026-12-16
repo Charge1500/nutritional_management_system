@@ -159,10 +159,12 @@ def test_list_menus_of_an_unknown_diet(client, jefe):
     assert respuesta.json()["codigo"] == "NO_ENCONTRADO"
 
 
-def test_patients_and_admins_see_no_menus(client, paciente):
+def test_patients_see_no_menus_but_admins_see_every_menu(client, paciente):
     assert client.get("/api/v1/menus", headers=paciente).json() == []
-    assert client.get("/api/v1/menus", headers=login(client, ADMIN)).json() == []
+    admin = login(client, ADMIN)
+    assert set(range(1, 11)) <= set(ids_de(client.get("/api/v1/menus", headers=admin)))
     assert client.get("/api/v1/menus?id_dieta=1", headers=paciente).status_code == 403
+    assert len(client.get("/api/v1/menus?id_dieta=1", headers=admin).json()) > 0
 
 
 # ---------------------------------------------------------------- detalle
@@ -199,6 +201,11 @@ def test_get_menu_requires_attending_its_diet(client, otro_nutricionista, pacien
     assert sin_permiso.status_code == 403 and sin_permiso.json()["codigo"] == "SIN_PERMISO"
     assert client.get("/api/v1/menus/1", headers=paciente).status_code == 403
     assert client.get("/api/v1/menus/9", headers=jefe).status_code == 200
+
+
+def test_admin_can_get_menu_details(client):
+    admin = login(client, ADMIN)
+    assert client.get("/api/v1/menus/9", headers=admin).status_code == 200
 
 
 def test_get_unknown_menu(client, jefe):

@@ -1,3 +1,13 @@
+# /// <summary>
+# /// Genera una copia de seguridad completa de PostgreSQL y MongoDB en
+# /// ./backups/<timestamp>/. Lee credenciales de backend/.env (set -a).
+# /// PostgreSQL: pg_dump en formato custom (-Fc) para permitir restauración
+# /// selectiva con pg_restore. MongoDB: mongodump con --archive --gzip para
+# /// un solo archivo comprimido. Finaliza con test -s sobre ambos archivos
+# /// para detectar dumps vacíos (fallo del contenedor o credenciales malas).
+# /// set -euo pipefail hace que el script aborte ante cualquier error.
+# /// </summary>
+
 #!/usr/bin/env bash
 # Copia de seguridad de PostgreSQL y MongoDB en ./backups/<fecha>/
 set -euo pipefail

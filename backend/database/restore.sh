@@ -1,3 +1,15 @@
+# /// <summary>
+# /// Restaura PostgreSQL y MongoDB desde una carpeta generada por backup.sh.
+# /// SOBRESCRIBE los datos actuales: pide confirmación interactiva ("SI") y
+# /// aborta si falta algún archivo o la confirmación no coincide.
+# /// PostgreSQL: pg_restore --clean --if-exists --no-owner para borrar y
+# /// recrear objetos sin depender de ownership. MongoDB: mongorestore con
+# /// --drop y --nsInclude "$MONGO_DB.*" para restaurar solo la BD objetivo.
+# /// Al final muestra conteos de alimentos/asignaciones (PostgreSQL) y
+# /// fichas nutricionales (MongoDB) como comprobación rápida de integridad.
+# /// Uso: ./restore.sh backups/20261210_090000
+# /// </summary>
+
 #!/usr/bin/env bash
 # Uso: ./restore.sh backups/20261210_090000
 # Restaura PostgreSQL y MongoDB desde una copia. SOBRESCRIBE los datos actuales.

@@ -21,7 +21,7 @@ def nutritionist_attends_diet(db: Connection, nutritionist_id: int, diet_id: int
 
 
 def list_diets(db: Connection, state: str | None = None, attended_by: int | None = None) -> list[dict]:
-    """Lista dietas. Con `attended_by`, solo las que atiende ese usuario (el jefe, todas)."""
+    """Lista dietas; con `attended_by`, limita a las atendidas por ese usuario (el jefe, todas)."""
     sql = """
     SELECT d.id_dieta, d.nombre_dieta, d.programa, d.estado, d.fecha_creacion
     FROM dieta d
