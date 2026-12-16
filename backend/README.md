@@ -35,6 +35,13 @@ docker exec menus_postgres psql -U menus_user -d menus_db -v ON_ERROR_STOP=1 -f 
 
 Usa los valores de `POSTGRES_USER` y `POSTGRES_DB` de tu archivo `.env` si son distintos. Este script inicializa una base vacía; no lo vuelvas a ejecutar sobre una base ya inicializada.
 
+Si la base ya está inicializada, ejecuta solo esta corrección de datos para marcar como atendidas las solicitudes que ya tienen una revalorización enlazada:
+
+```powershell
+docker cp backend\database\postgres\migrations\04_repair_revaluation_request_states.sql menus_postgres:/tmp/04_repair_revaluation_request_states.sql
+docker exec menus_postgres psql -U menus_user -d menus_db -v ON_ERROR_STOP=1 -f /tmp/04_repair_revaluation_request_states.sql
+```
+
 ### MongoDB
 
 Crea el entorno e instala las dependencias desde `backend\`:
