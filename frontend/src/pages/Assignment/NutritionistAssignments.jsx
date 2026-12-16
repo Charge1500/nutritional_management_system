@@ -10,9 +10,9 @@ import { obtenerMenusAsignados } from "../../services/asignacionService";
 
 import { useApiError } from "../../hooks/useApiError";
 import ApiError from "../../components/ApiError";
-import { Select } from "../../components/Select";
 import { AsignacionCard } from "../../components/asignaciones/AsignacionCard";
 import { PatientSelect } from "../../components/patient/PatientFiltro";
+import { DietSelect } from "../../components/diets/DietSelect";
 
 const NutritionistAssignments = () => {
   // Datos
@@ -234,17 +234,8 @@ const NutritionistAssignments = () => {
     }
   }, [origenError, limpiarErrores]);
 
-  // Opciones de dietas.
-  const opcionesDietas = useMemo(
-    () => [
-      { value: "todas", label: "Todas las dietas" },
-      ...dietas.map((dieta) => ({
-        value: String(dieta.id_dieta),
-        label: dieta.nombre_dieta,
-      })),
-    ],
-    [dietas]
-  );
+
+  
 
   return (
     <div className="space-y-6">
@@ -266,14 +257,12 @@ const NutritionistAssignments = () => {
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Select
-            label="Dieta"
-            id="dieta"
-            value={idDieta}
-            onChange={(e) => handleCambiarDieta(e.target.value)}
-            options={opcionesDietas}
-            disabled={cargandoDietas}
-          />
+         <DietSelect
+  dietas={dietas}
+  value={idDieta}
+  onChange={handleCambiarDieta}
+  disabled={cargandoDietas}
+/>
 
           <PatientSelect
             pacientes={pacientesFiltrados}

@@ -3,8 +3,11 @@ import { useNavigate } from "react-router-dom";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Button } from "../../components/Button";
-import { Select } from "../../components/Select";
+
 import { PatientSelect } from "../../components/patient/PatientFiltro";
+import { DietSelect } from "../../components/diets/DietSelect";
+
+
 import ApiError from "../../components/ApiError";
 import { ValoracionCard } from "../../components/valoraciones/ValoracionesCard";
 
@@ -170,20 +173,7 @@ export const NutritionistValorations = () => {
     );
   }, [filtroDieta, pacientes]);
 
-  // Construir opciones de dietas.
-  const opcionesDietas = useMemo(
-    () => [
-      {
-        value: "todas",
-        label: "Todas las dietas",
-      },
-      ...dietas.map((dieta) => ({
-        value: String(dieta.id_dieta),
-        label: dieta.nombre_dieta,
-      })),
-    ],
-    [dietas]
-  );
+
 
   // Buscar valoraciones aplicando los filtros seleccionados.
   const buscarValoraciones = useCallback(
@@ -337,16 +327,12 @@ export const NutritionistValorations = () => {
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <Select
-            id="filtro-dieta"
-            label="Dieta"
-            value={filtroDieta}
-            onChange={(event) =>
-              handleCambioDieta(event.target.value)
-            }
-            options={opcionesDietas}
-            disabled={dietas.length === 0}
-          />
+        <DietSelect
+  dietas={dietas}
+  value={filtroDieta}
+  onChange={handleCambioDieta}
+  disabled={dietas.length === 0}
+/>
 
           <PatientSelect
             pacientes={pacientesDisponibles}
