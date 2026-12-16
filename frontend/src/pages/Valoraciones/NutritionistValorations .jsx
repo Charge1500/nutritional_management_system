@@ -1,6 +1,11 @@
+
 import { useNavigate } from "react-router-dom";
-import { Button } from "../../components/Button";
 import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { Button } from "../../components/Button";
+import { Select } from "../../components/Select";
+import ApiError from "../../components/ApiError";
+import { ValoracionCard } from "../../components/valoraciones/ValoracionesCard";
 
 import { useApiError } from "../../hooks/useApiError";
 
@@ -11,39 +16,53 @@ import {
   obtenerPacientesDeDieta,
 } from "../../services/dietService";
 
-import { Select } from "../../components/Select";
-import { ValoracionCard } from "../../components/valoraciones/ValoracionesCard";
-import ApiError from "../../components/ApiError";
+// --------------------------------------------------
+// Normalizar pacientes
+// --------------------------------------------------
 
-// Normaliza la respuesta de pacientes para trabajar con una estructura común.
 const normalizarPaciente = (paciente) => {
   const datos = paciente?.paciente || paciente;
 
   return {
     id_usuario: datos?.id_usuario,
-    nombre: datos?.nombre || datos?.nombre_completo || "Paciente sin nombre",
+    nombre:
+      datos?.nombre ||
+      datos?.nombre_completo ||
+      "Paciente sin nombre",
   };
 };
 
 export const NutritionistValorations = () => {
-  const  navigate=useNavigate()
-  // Datos principales.
+  const navigate = useNavigate();
+
+  // --------------------------------------------------
+  // Datos
+  // --------------------------------------------------
+
   const [valoraciones, setValoraciones] = useState([]);
   const [dietas, setDietas] = useState([]);
-
-  // Pacientes agrupados por dieta.
   const [pacientesPorDieta, setPacientesPorDieta] = useState({});
 
-  // Filtros.
-  const [filtroDieta, setFiltroDieta] = useState("");
+  // --------------------------------------------------
+  // Filtros
+  // --------------------------------------------------
+
+  // "todas" significa que no se aplica filtro por dieta.
+  const [filtroDieta, setFiltroDieta] = useState("todas");
   const [filtroPaciente, setFiltroPaciente] = useState("");
 
-  // Estados de carga.
+  // --------------------------------------------------
+  // Estados de carga
+  // --------------------------------------------------
+
   const [cargando, setCargando] = useState(true);
   const [cargandoValoraciones, setCargandoValoraciones] = useState(false);
   const [cargandoPacientes, setCargandoPacientes] = useState(false);
 
-  // Manejo independiente de errores.
+  // --------------------------------------------------
+  // Manejo de errores
+  // --------------------------------------------------
+
   const {
     error: errorCarga,
     manejarError: manejarErrorCarga,
@@ -62,7 +81,16 @@ export const NutritionistValorations = () => {
     limpiarErrores: limpiarErrorBusqueda,
   } = useApiError();
 
-  // Carga las dietas, valoraciones y pacientes asociados.
+  // --------------------------------------------------
+  // Reintentos
+  // --------------------------------------------------
+
+  const [reintentoInicial, setReintentoInicial] = useState(0);
+
+  // --------------------------------------------------
+  // Cargar datos iniciales
+  // --------------------------------------------------
+
   const cargarDatosIniciales = useCallback(
     async (estaActivo = () => true) => {
       try {
@@ -72,7 +100,7 @@ export const NutritionistValorations = () => {
           limpiarErrorPacientes();
         }
 
-        // Las dietas y las valoraciones son operaciones independientes.
+        // Consultar dietas y valoraciones en paralelo.
         const [resultadoDietas, resultadoValoraciones] =
           await Promise.allSettled([
             obtenerDietasAutorizadas(),
@@ -83,7 +111,7 @@ export const NutritionistValorations = () => {
 
         let dietasData = [];
 
-        // Procesa las dietas.
+        // Procesar dietas.
         if (resultadoDietas.status === "fulfilled") {
           dietasData = Array.isArray(resultadoDietas.value)
             ? resultadoDietas.value
@@ -94,7 +122,7 @@ export const NutritionistValorations = () => {
           manejarErrorCarga(resultadoDietas.reason);
         }
 
-        // Procesa las valoraciones.
+        // Procesar valoraciones.
         if (resultadoValoraciones.status === "fulfilled") {
           setValoraciones(
             Array.isArray(resultadoValoraciones.value)
@@ -105,14 +133,12 @@ export const NutritionistValorations = () => {
           manejarErrorCarga(resultadoValoraciones.reason);
         }
 
-        // Si no se pudieron cargar las dietas, no se pueden
-        // consultar los pacientes asociados a ellas.
+        // Si falla la consulta de dietas, no podemos cargar pacientes.
         if (resultadoDietas.status !== "fulfilled") {
           setPacientesPorDieta({});
           return;
         }
 
-        // Si no hay dietas, tampoco es necesario consultar pacientes.
         if (dietasData.length === 0) {
           setPacientesPorDieta({});
           return;
@@ -120,10 +146,10 @@ export const NutritionistValorations = () => {
 
         setCargandoPacientes(true);
 
-        // Consulta los pacientes de todas las dietas disponibles.
+        // Consultar pacientes de todas las dietas autorizadas.
         const resultadosPacientes = await Promise.allSettled(
           dietasData.map((dieta) =>
-            obtenerPacientesDeDieta(dieta.id_dieta)
+            obtenerPacientesDeDieta(Number(dieta.id_dieta))
           )
         );
 
@@ -145,7 +171,7 @@ export const NutritionistValorations = () => {
             ? resultado.value.map(normalizarPaciente)
             : [];
 
-          // Elimina pacientes repetidos dentro de cada dieta.
+          // Evitar pacientes repetidos dentro de una dieta.
           const pacientesUnicos = new Map();
 
           pacientes.forEach((paciente) => {
@@ -164,10 +190,10 @@ export const NutritionistValorations = () => {
 
         setPacientesPorDieta(pacientesAgrupados);
 
-        // Informa si alguna consulta de pacientes falló.
         if (huboErrorPacientes) {
           manejarErrorPacientes({
-            message: "No se pudieron cargar los pacientes de algunas dietas.",
+            message:
+              "No se pudieron cargar los pacientes de algunas dietas.",
           });
         }
       } finally {
@@ -185,48 +211,80 @@ export const NutritionistValorations = () => {
     ]
   );
 
-  // Carga inicial.
+  // --------------------------------------------------
+  // Efecto de carga inicial
+  // --------------------------------------------------
+
   useEffect(() => {
     let componenteActivo = true;
 
-    cargarDatosIniciales(() => componenteActivo);
+    const iniciarCarga = async () => {
+      // Evita las actualizaciones síncronas de estado
+      // directamente al ejecutar el efecto.
+      await Promise.resolve();
+
+      if (!componenteActivo) return;
+
+      await cargarDatosIniciales(() => componenteActivo);
+    };
+
+    iniciarCarga();
 
     return () => {
       componenteActivo = false;
     };
-  }, [cargarDatosIniciales]);
+  }, [cargarDatosIniciales, reintentoInicial]);
 
-  // Obtiene todos los pacientes disponibles sin repetirlos.
+  // --------------------------------------------------
+  // Obtener todos los pacientes sin duplicados
+  // --------------------------------------------------
+
   const todosLosPacientes = useMemo(() => {
     const pacientesUnicos = new Map();
 
     Object.values(pacientesPorDieta).forEach((pacientes) => {
       pacientes.forEach((paciente) => {
-        pacientesUnicos.set(paciente.id_usuario, paciente);
+        if (paciente.id_usuario != null) {
+          pacientesUnicos.set(
+            paciente.id_usuario,
+            paciente
+          );
+        }
       });
     });
 
-    return Array.from(pacientesUnicos.values()).sort((a, b) =>
-      a.nombre.localeCompare(b.nombre, "es")
+    return Array.from(pacientesUnicos.values()).sort(
+      (a, b) => a.nombre.localeCompare(b.nombre, "es")
     );
   }, [pacientesPorDieta]);
 
-  // Si se selecciona una dieta, muestra solamente sus pacientes.
+  // --------------------------------------------------
+  // Filtrar pacientes por dieta
+  // --------------------------------------------------
+
   const pacientesDisponibles = useMemo(() => {
-    if (!filtroDieta) {
+    if (filtroDieta === "todas") {
       return todosLosPacientes;
     }
 
     return pacientesPorDieta[filtroDieta] || [];
   }, [filtroDieta, pacientesPorDieta, todosLosPacientes]);
 
-  // Opciones de los selectores.
+  // --------------------------------------------------
+  // Opciones de los selectores
+  // --------------------------------------------------
+
   const opcionesDietas = useMemo(
-    () =>
-      dietas.map((dieta) => ({
+    () => [
+      {
+        value: "todas",
+        label: "Todas las dietas",
+      },
+      ...dietas.map((dieta) => ({
         value: String(dieta.id_dieta),
         label: dieta.nombre_dieta,
       })),
+    ],
     [dietas]
   );
 
@@ -239,7 +297,10 @@ export const NutritionistValorations = () => {
     [pacientesDisponibles]
   );
 
-  // Carga las valoraciones aplicando los filtros seleccionados.
+  // --------------------------------------------------
+  // Buscar valoraciones
+  // --------------------------------------------------
+
   const buscarValoraciones = useCallback(
     async (filtros = {}) => {
       try {
@@ -247,8 +308,14 @@ export const NutritionistValorations = () => {
         limpiarErrorBusqueda();
 
         const resultados = await obtenerValoraciones({
-          id_dieta: filtros.id_dieta || undefined,
-          id_paciente: filtros.id_paciente || undefined,
+          id_dieta:
+            filtros.id_dieta && filtros.id_dieta !== "todas"
+              ? Number(filtros.id_dieta)
+              : undefined,
+
+          id_paciente: filtros.id_paciente
+            ? Number(filtros.id_paciente)
+            : undefined,
         });
 
         setValoraciones(
@@ -263,7 +330,10 @@ export const NutritionistValorations = () => {
     [manejarErrorBusqueda, limpiarErrorBusqueda]
   );
 
-  // Aplica los filtros.
+  // --------------------------------------------------
+  // Aplicar filtros
+  // --------------------------------------------------
+
   const handleBuscar = async (event) => {
     event.preventDefault();
 
@@ -273,25 +343,33 @@ export const NutritionistValorations = () => {
     });
   };
 
-  // Limpia los filtros y consulta todas las valoraciones.
+  // --------------------------------------------------
+  // Limpiar filtros
+  // --------------------------------------------------
+
   const handleLimpiar = async () => {
-    setFiltroDieta("");
+    setFiltroDieta("todas");
     setFiltroPaciente("");
 
     await buscarValoraciones();
   };
 
-  // Comprueba si el paciente seleccionado pertenece a la nueva dieta.
-  const handleCambioDieta = (idDieta) => {
-    setFiltroDieta(idDieta);
+  // --------------------------------------------------
+  // Cambiar dieta
+  // --------------------------------------------------
 
-    if (!idDieta) {
-      setFiltroPaciente("");
+  const handleCambioDieta = (nuevoIdDieta) => {
+    setFiltroDieta(nuevoIdDieta);
+
+    // Si se seleccionan todas las dietas,
+    // conservamos el paciente seleccionado.
+    if (nuevoIdDieta === "todas") {
       return;
     }
 
+    // Comprobar si el paciente pertenece a la nueva dieta.
     const pacientesDeLaDieta =
-      pacientesPorDieta[idDieta] || [];
+      pacientesPorDieta[nuevoIdDieta] || [];
 
     const pacienteSigueDisponible = pacientesDeLaDieta.some(
       (paciente) =>
@@ -303,6 +381,10 @@ export const NutritionistValorations = () => {
     }
   };
 
+  // --------------------------------------------------
+  // Estado de carga inicial
+  // --------------------------------------------------
+
   if (cargando) {
     return (
       <div className="space-y-4 py-16">
@@ -310,7 +392,9 @@ export const NutritionistValorations = () => {
           <div className="mx-auto max-w-xl">
             <ApiError
               mensaje={errorCarga.mensaje}
-              onRetry={() => cargarDatosIniciales()}
+              onRetry={() =>
+                setReintentoInicial((actual) => actual + 1)
+              }
             />
           </div>
         ) : (
@@ -327,38 +411,49 @@ export const NutritionistValorations = () => {
     );
   }
 
+  // --------------------------------------------------
+  // Renderizado
+  // --------------------------------------------------
+
   return (
     <div className="space-y-6">
+
       {/* Encabezado */}
-<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-  <div>
-    <h1 className="text-2xl font-bold text-content">
-      Valoraciones
-    </h1>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-content">
+            Valoraciones
+          </h1>
 
-    <p className="mt-1 text-content-secondary">
-      Consulta y revisa las valoraciones realizadas a los pacientes.
-    </p>
-  </div>
+          <p className="mt-1 text-content-secondary">
+            Consulta y revisa las valoraciones realizadas a los pacientes.
+          </p>
+        </div>
 
-  <Button
-    onClick={() => navigate("/nutricionista/valoraciones/nuevo")}
-    className="shrink-0"
-  >
-    <span className="mr-2 text-lg">+</span>
-    Agregar valoración
-  </Button>
-</div>
+        <Button
+          onClick={() =>
+            navigate("/nutricionista/valoraciones/nuevo")
+          }
+          className="shrink-0"
+        >
+          <span className="mr-2 text-lg">+</span>
+          Agregar valoración
+        </Button>
+      </div>
 
       {/* Errores de carga */}
       <ApiError
         mensaje={errorCarga?.mensaje}
-        onRetry={() => cargarDatosIniciales()}
+        onRetry={() =>
+          setReintentoInicial((actual) => actual + 1)
+        }
       />
 
       <ApiError
         mensaje={errorPacientes?.mensaje}
-        onRetry={() => cargarDatosIniciales()}
+        onRetry={() =>
+          setReintentoInicial((actual) => actual + 1)
+        }
       />
 
       {/* Filtros */}
@@ -377,6 +472,8 @@ export const NutritionistValorations = () => {
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+
+          {/* Filtro de dieta */}
           <Select
             id="filtro-dieta"
             label="Dieta"
@@ -388,6 +485,7 @@ export const NutritionistValorations = () => {
             disabled={dietas.length === 0}
           />
 
+          {/* Filtro de paciente */}
           <Select
             id="filtro-paciente"
             label="Paciente"
@@ -397,9 +495,11 @@ export const NutritionistValorations = () => {
             }
             options={opcionesPacientes}
             disabled={
-              cargandoPacientes || pacientesDisponibles.length === 0
+              cargandoPacientes ||
+              pacientesDisponibles.length === 0
             }
           />
+
         </div>
 
         {cargandoPacientes && (
@@ -407,6 +507,14 @@ export const NutritionistValorations = () => {
             Cargando pacientes...
           </p>
         )}
+
+        {!cargandoPacientes &&
+          pacientesDisponibles.length === 0 &&
+          !errorPacientes && (
+            <p className="mt-2 text-xs text-content-secondary">
+              No hay pacientes disponibles para las dietas seleccionadas.
+            </p>
+          )}
 
         <div className="mt-5 flex flex-col-reverse justify-end gap-3 sm:flex-row">
           <button
