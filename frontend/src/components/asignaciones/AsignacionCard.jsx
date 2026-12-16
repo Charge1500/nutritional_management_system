@@ -1,5 +1,8 @@
 
+import { useNavigate } from "react-router-dom";
+
 import { Card } from "../Card";
+import { Button } from "../Button";
 import { formatearFecha } from "../../utils/dateUtils";
 
 export const AsignacionCard = ({
@@ -8,6 +11,8 @@ export const AsignacionCard = ({
   onClick,
   seleccionable = false,
 }) => {
+  const navigate = useNavigate();
+
   const {
     id_menu_asignado,
     id_paciente,
@@ -16,6 +21,10 @@ export const AsignacionCard = ({
     menu,
     dieta,
   } = asignacion;
+
+  const irADetalles = () => {
+    navigate(`/nutricionista/asignaciones/${id_menu_asignado}`);
+  };
 
   const contenido = (
     <div className="flex flex-col gap-4">
@@ -48,7 +57,7 @@ export const AsignacionCard = ({
         <div>
           <p className="text-xs text-text-muted">Nutricionista</p>
           <p className="text-sm font-medium text-text-primary">
-            {nutricionista.nombre}
+            {nutricionista?.nombre || "No disponible"}
           </p>
         </div>
 
@@ -69,24 +78,46 @@ export const AsignacionCard = ({
         </div>
       </div>
 
+      {/* Acciones */}
+      {!seleccionable && (
+        <div className="flex justify-end border-t border-gray-100 pt-4">
+          <Button
+            variant="health"
+            onClick={irADetalles}
+            className="gap-2"
+          >
+            Ver consumos
+            <span aria-hidden="true">→</span>
+          </Button>
+        </div>
+      )}
+
       {/* Indicador de selección */}
       {seleccionable && (
-        <div className={`flex items-center justify-between border-t pt-3 ${
-          seleccionada ? "border-green-200" : "border-gray-100"
-        }`}>
-          <span className={`text-sm font-medium ${
-            seleccionada ? "text-green-700" : "text-content-secondary"
-          }`}>
+        <div
+          className={`flex items-center justify-between border-t pt-3 ${
+            seleccionada ? "border-green-200" : "border-gray-100"
+          }`}
+        >
+          <span
+            className={`text-sm font-medium ${
+              seleccionada
+                ? "text-green-700"
+                : "text-content-secondary"
+            }`}
+          >
             {seleccionada
               ? "Asignación seleccionada"
               : "Seleccionar esta asignación"}
           </span>
 
-          <span className={`flex items-center justify-center w-6 h-6 rounded-full border-2 transition-colors ${
-            seleccionada
-              ? "bg-green-600 border-green-600 text-white"
-              : "border-gray-300 text-transparent"
-          }`}>
+          <span
+            className={`flex items-center justify-center w-6 h-6 rounded-full border-2 transition-colors ${
+              seleccionada
+                ? "bg-green-600 border-green-600 text-white"
+                : "border-gray-300 text-transparent"
+            }`}
+          >
             {seleccionada && (
               <svg
                 className="w-4 h-4"

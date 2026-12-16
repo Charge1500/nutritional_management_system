@@ -1,6 +1,6 @@
 
-import { Card } from "../ui/Card";
-import { formatearFecha } from "../../utils/formatters";
+import { Card } from "../Card";
+import { formatearFecha } from "../../utils/dateUtils"; 
 
 const ConsumoCard = ({ alimentos = [], consumos = [] }) => {
   const obtenerEstiloResultado = (resultado) => {

@@ -45,6 +45,7 @@ import { NutritionistValorations } from '../pages/Valoraciones/NutritionistValor
 import NutritionistAssignments from '../pages/Assignment/NutritionistAssignments';
 import NutritionistValoracionForm from '../pages/Valoraciones/ValorationForm';
 import AttendRevaluation from '../pages/Valoraciones/AttendRevaluation ';
+import AssignmentDetails from '../pages/Assignment/AssignmentDetails';
 
 
 export function AppRoutes() {
@@ -81,20 +82,21 @@ export function AppRoutes() {
               element={<NutritionalInfoForm />}
             />
             <Route path="/nutricionista/menus/:id" element={<MenuDetails />} />
-            <Route path="/nutricionista/menus/:id/editar" element={ <MenuEdit/> }/>
+            <Route path="/nutricionista/menus/:id/editar" element={<MenuEdit />} />
             <Route path="/nutricionista/valoraciones" element={<NutritionistValorations />} />
-             <Route path="/nutricionista/valoraciones/nuevo" element={<NutritionistValoracionForm/>} />
-            <Route path="/nutricionista/solicitudes" element={<NutritionistRequests/>} />
+            <Route path="/nutricionista/valoraciones/nuevo" element={<NutritionistValoracionForm />} />
+            <Route path="/nutricionista/solicitudes" element={<NutritionistRequests />} />
             <Route
-  path="/nutricionista/solicitudes/:idSolicitud/atender"
-  element={<AttendRevaluation />}
-/>
+              path="/nutricionista/solicitudes/:idSolicitud/atender"
+              element={<AttendRevaluation />}
+            />
             <Route path="/nutricionista/dietas/:id" element={<DietDetails />} />
             <Route path="/nutricionista/alimentos/:id" element={<FoodDetails />} />
             <Route path="/nutricionista/asignaciones" element={<NutritionistAssignments />} />
+            <Route path="/nutricionista/asignaciones/:id" element={<AssignmentDetails/>}/>
           </Route>
-          
-        
+
+
 
           {/* Rutas exclusivas para Jefe de Nutrición */}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.JEFE]} />}>
@@ -111,12 +113,12 @@ export function AppRoutes() {
           </Route>
           {/*Rutas exclusivas para Admin*/}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
-          <Route path="/admin" element={<AdminHome />} />
-          <Route path="/admin/usuarios" element={<AdminUsers />} />
+            <Route path="/admin" element={<AdminHome />} />
+            <Route path="/admin/usuarios" element={<AdminUsers />} />
             <Route path="/admin/usuarios/nuevo" element={<AdminUserForm />} />
             <Route path="/admin/usuarios/:id/editar" element={<AdminUserForm />} />
-              <Route path="/admin/usuarios/pendientes" element={<AdminPendingAccounts />} />
-           <Route path="/admin/alimentos" element={<AdminDuplicateFoods />} />
+            <Route path="/admin/usuarios/pendientes" element={<AdminPendingAccounts />} />
+            <Route path="/admin/alimentos" element={<AdminDuplicateFoods />} />
             <Route path="/admin/solicitudes" element={<AdminRequests />} />
           </Route>
 
