@@ -211,6 +211,8 @@ def _create_revaluation(
     observations: str | None,
 ) -> dict:
     """Crea la valoración de revalorización y la enlaza con su solicitud (Origina)."""
+    if db.execute(text("SELECT 1 FROM origina WHERE id_solicitud = :id"), {"id": request_id}).first():
+        raise AppError(409, "SOLICITUD_YA_ATENDIDA", "La solicitud ya tiene una valoración asociada.")
     missing = {}
     if assignment_id is None:
         missing["id_menu_asignado"] = "Obligatorio al atender una revalorización."

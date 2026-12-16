@@ -47,13 +47,11 @@ import { AdminPendingAccounts } from '../pages/Admin/AdminPendingAccounts';
 /// <param name="title">Título visible en la pantalla.</param>
 import NutritionistRequests from '../pages/Solicitudes/NutritionistRequests';
 import { AdminRequests } from '../pages/Admin/AdminRequests';
-// Componente temporal: cada *compañero* lo sustituye por su página real
-const Placeholder = ({ title }) => (
-  <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
-    <h1 className="text-2xl font-bold text-gray-800">{title}</h1>
-    <p className="mt-2 text-gray-600">Pantalla en construcción por el equipo.</p>
-  </div>
-);
+import { NutritionistValorations } from '../pages/Valoraciones/NutritionistValorations ';
+import NutritionistAssignments from '../pages/Assignment/NutritionistAssignments';
+import NutritionistValoracionForm from '../pages/Valoraciones/ValorationForm';
+import AttendRevaluation from '../pages/Valoraciones/AttendRevaluation ';
+
 
 /// <summary>
 /// Árbol de rutas de la aplicación con tres niveles de protección:
@@ -99,11 +97,19 @@ export function AppRoutes() {
             />
             <Route path="/nutricionista/menus/:id" element={<MenuDetails />} />
             <Route path="/nutricionista/menus/:id/editar" element={ <MenuEdit/> }/>
-            <Route path="/nutricionista/valoraciones" element={<Placeholder title="Gestión de Valoraciones" />} />
+            <Route path="/nutricionista/valoraciones" element={<NutritionistValorations />} />
+             <Route path="/nutricionista/valoraciones/nuevo" element={<NutritionistValoracionForm/>} />
             <Route path="/nutricionista/solicitudes" element={<NutritionistRequests/>} />
+            <Route
+  path="/nutricionista/solicitudes/:idSolicitud/atender"
+  element={<AttendRevaluation />}
+/>
             <Route path="/nutricionista/dietas/:id" element={<DietDetails />} />
             <Route path="/nutricionista/alimentos/:id" element={<FoodDetails />} />
+            <Route path="/nutricionista/asignaciones" element={<NutritionistAssignments />} />
           </Route>
+          
+        
 
           {/* Rutas exclusivas para Jefe de Nutrición */}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.JEFE]} />}>

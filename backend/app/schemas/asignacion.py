@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from app.schemas.menu import EstadoMenu, MenuFoodOut, OrigenMenu
+from app.schemas.catalogo import UserSummary
 
 ResultadoConsumo = Literal["aceptado", "rechazado"]
 
@@ -36,6 +37,7 @@ class AssignedDietOut(BaseModel):
 
 
 class AssignmentItemOut(AssignmentOut):
+    nutricionista: UserSummary
     menu: AssignedMenuOut
     dieta: AssignedDietOut
 
