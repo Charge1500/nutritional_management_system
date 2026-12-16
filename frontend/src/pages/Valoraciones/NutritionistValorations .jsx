@@ -1,4 +1,5 @@
-
+import { useNavigate } from "react-router-dom";
+import { Button } from "../../components/Button";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useApiError } from "../../hooks/useApiError";
@@ -25,6 +26,7 @@ const normalizarPaciente = (paciente) => {
 };
 
 export const NutritionistValorations = () => {
+  const  navigate=useNavigate()
   // Datos principales.
   const [valoraciones, setValoraciones] = useState([]);
   const [dietas, setDietas] = useState([]);
@@ -328,15 +330,25 @@ export const NutritionistValorations = () => {
   return (
     <div className="space-y-6">
       {/* Encabezado */}
-      <div>
-        <h1 className="text-2xl font-bold text-content">
-          Valoraciones
-        </h1>
+<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+  <div>
+    <h1 className="text-2xl font-bold text-content">
+      Valoraciones
+    </h1>
 
-        <p className="mt-1 text-content-secondary">
-          Consulta y revisa las valoraciones realizadas a los pacientes.
-        </p>
-      </div>
+    <p className="mt-1 text-content-secondary">
+      Consulta y revisa las valoraciones realizadas a los pacientes.
+    </p>
+  </div>
+
+  <Button
+    onClick={() => navigate("/nutricionista/valoraciones/nuevo")}
+    className="shrink-0"
+  >
+    <span className="mr-2 text-lg">+</span>
+    Agregar valoración
+  </Button>
+</div>
 
       {/* Errores de carga */}
       <ApiError
