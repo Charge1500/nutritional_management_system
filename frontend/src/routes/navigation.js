@@ -19,6 +19,7 @@ export const NAV_LINKS_BY_ROLE = Object.freeze({
     { name: 'Valoraciones', path: '/nutricionista/valoraciones' },
     { name: 'Solicitudes', path: '/nutricionista/solicitudes' },
    { name: 'Asignaciones', path: '/nutricionista/asignaciones' },
+   { name: 'Consumos', path: '/nutricionista/consumos' },
   ],
   [ROLES.JEFE]: [
     { name: 'Dashboard', path: '/jefe' },
@@ -34,6 +35,7 @@ export const NAV_LINKS_BY_ROLE = Object.freeze({
     { name: 'Valoraciones', path: '/nutricionista/valoraciones' },
     { name: 'Solicitudes', path: '/nutricionista/solicitudes' },
      { name: 'Asignaciones', path: '/nutricionista/asignaciones' },
+        { name: 'Consumos', path: '/nutricionista/consumos' },
 
     //Funciones exclusivas de validación y gestión del Jefe
 

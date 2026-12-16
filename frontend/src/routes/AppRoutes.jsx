@@ -46,6 +46,7 @@ import NutritionistAssignments from '../pages/Assignment/NutritionistAssignments
 import NutritionistValoracionForm from '../pages/Valoraciones/NutritionistValoracionForm';
 import AttendRevaluation from '../pages/Valoraciones/AttendRevaluation ';
 import AssignmentDetails from '../pages/Assignment/AssignmentDetails';
+import { NutritionistPatientConsumption } from '../pages/Consumos/NutritionistPatientConsumption';
 
 
 export function AppRoutes() {
@@ -94,6 +95,8 @@ export function AppRoutes() {
             <Route path="/nutricionista/alimentos/:id" element={<FoodDetails />} />
             <Route path="/nutricionista/asignaciones" element={<NutritionistAssignments />} />
             <Route path="/nutricionista/asignaciones/:id" element={<AssignmentDetails/>}/>
+               
+               <Route path="/nutricionista/consumos" element={<NutritionistPatientConsumption/>}/>
           </Route>
 
 
