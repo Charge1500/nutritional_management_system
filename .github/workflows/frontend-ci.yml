@@ -52,15 +52,21 @@ jobs:
         run: |
           npx vitest run \
             src/tests/api.test.js \
+            src/tests/admin-requests.test.jsx \
             src/tests/auth-routing.test.jsx \
-            src/tests/dev-quick-access.test.jsx \
             src/tests/initial-screen.test.jsx \
+            src/tests/patient-activation-service.test.js \
             src/tests/useSortableData.test.js \
-            src/tests/ReportTable.test.jsx \
-            src/tests/report-1.test.jsx \
+            src/tests/reports-features.test.jsx \
+            src/tests/report-validated-menus.test.jsx \
+            src/tests/report-service.test.jsx \
+            src/tests/report-2-service.test.js \
             src/tests/report-2.test.jsx \
+            src/tests/report-4-service.test.js \
             src/tests/report-4.test.jsx \
+            src/tests/report-5-service.test.js \
             src/tests/report-5.test.jsx \
             src/tests/report-6-1.test.jsx \
             src/tests/report-6-2.test.jsx \
+            src/tests/report-6n-service.test.js \
             src/tests/report-6-3.test.jsx
