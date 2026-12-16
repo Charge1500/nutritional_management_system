@@ -1,7 +1,7 @@
 
-import { Card } from "../../../components/Card";
-import { Input } from "../../../components/Input";
-import FieldError from "../../../components/FieldError";
+import { Card } from "../Card";
+import { Input } from "../Input";
+import FieldError from "../FieldError";
 
 export const DietGeneralInfo = ({
   formData,

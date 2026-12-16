@@ -1,6 +1,6 @@
 
-import { Card } from "../../../components/Card";
-import FieldError from "../../../components/FieldError";
+import { Card } from "../Card";
+import FieldError from "../FieldError";
 
 export const DietGroupSelector = ({
   grupos = [],
