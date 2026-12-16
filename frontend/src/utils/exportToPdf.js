@@ -1,6 +1,14 @@
 import { jsPDF } from 'jspdf'; // generador de PDF en el navegador
 import autoTable from 'jspdf-autotable'; // dibuja tablas con paginación automática
 
+/// <summary>
+/// Normaliza caracteres tipográficos que jsPDF no maneja bien con la fuente
+/// por defecto: comillas curvas, guiones largos y símbolos de desigualdad.
+/// Se aplica a todo texto antes de dibujarlo para evitar glifos corruptos en
+/// el PDF.
+/// </summary>
+/// <param name="text">Texto a sanitizar.</param>
+/// <returns>Texto con caracteres reemplazados por equivalentes ASCII.</returns>
 function sanitizeText(text) {
   if (!text) return '';
   return String(text)
@@ -12,8 +20,21 @@ function sanitizeText(text) {
     .replace(/≤/g, '<=');
 }
 
-// Exporta una tabla a PDF.
-// columns: [{ label, getText }]  rows: lista de filas  fileName: nombre sin extensión
+/// <summary>
+/// Exporta una tabla a PDF en A4 horizontal con título, subtítulo opcional,
+/// encabezados de columna (traducidos por column.label) y filas generadas
+/// mediante column.getText(row). Añade pie de página con numeración
+/// "Página X de Y" en cada hoja.
+/// </summary>
+/// <param name="title">Título del reporte (se dibuja arriba).</param>
+/// <param name="subtitle">Subtítulo opcional (fecha, filtros aplicados).</param>
+/// <param name="columns">Definición de columnas: [{ label, getText }].</param>
+/// <param name="rows">Filas a exportar.</param>
+/// <param name="fileName">Nombre del archivo SIN extensión.</param>
+/// <remarks>
+/// El nombre del archivo se sanitiza a [a-zA-Z0-9_-] para evitar rutas o
+/// caracteres peligrosos en la descarga del navegador.
+/// </remarks>
 export function exportTableToPdf({ title, subtitle, columns, rows, fileName }) {
 
   // Hoja A4 horizontal, medidas en puntos (pt), para que quepan las columnas anchas.

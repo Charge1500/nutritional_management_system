@@ -39,8 +39,14 @@ import { AdminUsers } from '../pages/Admin/AdminUsers';
 import { AdminUserForm } from '../pages/Admin/AdminUserForm';
 import { AdminDuplicateFoods } from '../pages/Admin/AdminDuplicateFoods';
 import { AdminPendingAccounts } from '../pages/Admin/AdminPendingAccounts';
-import NutritionistRequests from '../pages/Solicitudes/NutritionistRequests';
 
+/// <summary>
+/// Placeholder temporal para rutas aún no implementadas por el equipo.
+/// Se reemplaza por la página real cuando algún integrante la termina.
+/// </summary>
+/// <param name="title">Título visible en la pantalla.</param>
+import NutritionistRequests from '../pages/Solicitudes/NutritionistRequests';
+import { AdminRequests } from '../pages/Admin/AdminRequests';
 // Componente temporal: cada *compañero* lo sustituye por su página real
 const Placeholder = ({ title }) => (
   <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
@@ -49,6 +55,15 @@ const Placeholder = ({ title }) => (
   </div>
 );
 
+/// <summary>
+/// Árbol de rutas de la aplicación con tres niveles de protección:
+/// 1) rutas públicas (login, raíz → login);
+/// 2) ProtectedRoute sin allowedRoles exige sesión;
+/// 3) ProtectedRoute con allowedRoles exige rol específico.
+/// El DashboardLayout (navbar + sidebar) envuelve todas las rutas privadas.
+/// Cualquier URL desconocida redirige a /login, que a su vez reenvía al
+/// dashboard si hay sesión activa.
+/// </summary>
 export function AppRoutes() {
   return (
     <Routes>
@@ -111,7 +126,7 @@ export function AppRoutes() {
             <Route path="/admin/usuarios/:id/editar" element={<AdminUserForm />} />
               <Route path="/admin/usuarios/pendientes" element={<AdminPendingAccounts />} />
            <Route path="/admin/alimentos" element={<AdminDuplicateFoods />} />
-            <Route path="/admin/solicitudes" element={<Placeholder title="Auditoría de Solicitudes" />} />
+            <Route path="/admin/solicitudes" element={<AdminRequests />} />
           </Route>
 
           {/* Ruta compartida por varios roles */}

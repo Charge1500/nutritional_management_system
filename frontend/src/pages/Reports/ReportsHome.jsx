@@ -1,6 +1,10 @@
 import { Link } from 'react-router-dom';
 
-// Lista de reportes disponibles. Para agregar otro reporte basta con añadir un objeto aquí:
+/// <summary>
+/// Catálogo de reportes disponibles. Cada objeto describe ruta, título y
+/// descripción. Para agregar un nuevo reporte basta con añadir una entrada
+/// aquí (y su ruta en AppRoutes).
+/// </summary>
 const REPORTS = [
   {
     path: '/reportes/menus-por-dieta',
@@ -44,6 +48,11 @@ const REPORTS = [
 },
 ];
 
+/// <summary>
+/// Página índice del Hub de Reportes.
+/// Lista los reportes disponibles como tarjetas que enlazan a su ruta.
+/// Rejilla responsiva: 1 columna en móvil, 2 en pantallas medianas.
+/// </summary>
 export function ReportsHome() {
   return (
     <section className="space-y-6">

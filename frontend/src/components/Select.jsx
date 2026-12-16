@@ -1,3 +1,15 @@
+/// <summary>
+/// Select estilizado con label opcional, mensaje de error y tema por
+/// contexto. El tema "food" usa colores de alimentos; por defecto "health".
+/// Se pasa {...props} al <select> nativo para permitir value, onChange,
+/// disabled, name, etc.
+/// </summary>
+/// <param name="label">Texto de la etiqueta (opcional).</param>
+/// <param name="id">ID que conecta label y select vía htmlFor/id.</param>
+/// <param name="options">Array de { value, label }.</param>
+/// <param name="error">Si es truthy, pinta borde y ring rojos y muestra el mensaje.</param>
+/// <param name="className">Clases extra para el contenedor.</param>
+/// <param name="context">"health" (default) o "food" para el color del focus.</param>
 export const Select = ({
   label,
   id,
