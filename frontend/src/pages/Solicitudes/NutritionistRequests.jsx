@@ -1,5 +1,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../../hooks/useAuth";
 import { useApiError } from "../../hooks/useApiError";
@@ -13,11 +14,12 @@ import {
 import { obtenerNutricionistas } from "../../services/userService";
 
 import { SolicitudCard } from "../../components/solicitudes/SolicitudCard";
-import { SolicitudNutricionistaForm } from "../../components/solicitudes/SolicitudNutricionistaForm "; 
+import { SolicitudNutricionistaForm } from "../../components/solicitudes/SolicitudNutricionistaForm ";
 import { Card } from "../../components/Card";
 import ApiError from "../../components/ApiError";
 
 export const NutritionistRequests = () => {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const userId = user?.id_usuario;
 
@@ -108,9 +110,9 @@ export const NutritionistRequests = () => {
           // Excluye al usuario autenticado de los destinatarios.
           const disponibles = Array.isArray(datos)
             ? datos.filter(
-                (usuario) =>
-                  Number(usuario.id_usuario) !== Number(userId)
-              )
+              (usuario) =>
+                Number(usuario.id_usuario) !== Number(userId)
+            )
             : [];
 
           setDestinatarios(disponibles);
@@ -178,13 +180,23 @@ export const NutritionistRequests = () => {
   ]);
 
   // Atiende una solicitud entre nutricionistas.
-  const handleAtenderSolicitud = async (idSolicitud) => {
+
+  const handleAtenderSolicitud = async (solicitud) => {
+    // Las solicitudes de revalorización se atienden en otra página.
+    if (solicitud.tipo === "revalorizacion") {
+      navigate(
+        `/nutricionista/solicitudes/${solicitud.id_solicitud}/atender`
+      );
+      return;
+    }
+
+    // Las solicitudes entre nutricionistas se marcan como atendidas.
     try {
-      setSolicitudAtendiendo(idSolicitud);
+      setSolicitudAtendiendo(solicitud.id_solicitud);
       limpiarErrores();
       setMensajeExito("");
 
-      await atenderSolicitud(idSolicitud);
+      await atenderSolicitud(solicitud.id_solicitud);
 
       setMensajeExito("La solicitud se atendió correctamente.");
 
@@ -267,7 +279,7 @@ export const NutritionistRequests = () => {
       {mostrarFormulario && (
         <>
           <ApiError mensaje={errorDestinatarios?.mensaje} />
-          
+
           <SolicitudNutricionistaForm
             destinatarios={destinatarios}
             onSubmit={handleCrearSolicitud}
@@ -322,11 +334,10 @@ export const NutritionistRequests = () => {
           <button
             type="button"
             onClick={() => setPestanaActiva("recibidas")}
-            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-              pestanaActiva === "recibidas"
+            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${pestanaActiva === "recibidas"
                 ? "bg-health-600 text-white"
                 : "bg-surface text-gray-600 hover:bg-gray-100"
-            }`}
+              }`}
           >
             Recibidas ({solicitudesRecibidas.length})
           </button>
@@ -334,11 +345,10 @@ export const NutritionistRequests = () => {
           <button
             type="button"
             onClick={() => setPestanaActiva("enviadas")}
-            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-              pestanaActiva === "enviadas"
+            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${pestanaActiva === "enviadas"
                 ? "bg-health-600 text-white"
                 : "bg-surface text-gray-600 hover:bg-gray-100"
-            }`}
+              }`}
           >
             Enviadas ({solicitudesEnviadas.length})
           </button>
@@ -384,9 +394,7 @@ export const NutritionistRequests = () => {
               usuarioId={userId}
               esRecibida={pestanaActiva === "recibidas"}
               onAtender={handleAtenderSolicitud}
-              atendiendo={
-                solicitudAtendiendo === solicitud.id_solicitud
-              }
+              atendiendo={solicitudAtendiendo === solicitud.id_solicitud}
             />
           ))}
         </div>

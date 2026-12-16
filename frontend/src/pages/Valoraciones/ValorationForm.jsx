@@ -21,8 +21,7 @@ import { Button } from "../../components/Button";
 import ApiError from "../../components/ApiError";
 
 import { AsignacionSelector } from "../../components/asignaciones/AssignacionSelector";
-import { ValoracionForm } from "../../components/valoraciones/FormValoration";
-
+import { FormValoracion } from "../../components/valoraciones/FormValoration";
 export const NutritionistValoracionForm = () => {
 
   // DATOS OBTENIDOS DE LA API
@@ -545,7 +544,7 @@ export const NutritionistValoracionForm = () => {
           {idMenuAsignado && (
             <section className="rounded-xl border border-gray-100 bg-surface p-5 shadow-soft space-y-5">
 
-              <ValoracionForm
+              <FormValoracion
                 puntuacion={puntuacion}
                 onChangePuntuacion={(event) => {
                   setPuntuacion(event.target.value);

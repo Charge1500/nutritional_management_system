@@ -1,8 +1,9 @@
 
 import { Input } from "../Input";
 import { Button } from "../Button";
+import FieldError from "../FieldError";
 
-export const ValoracionForm = ({
+export const FormValoracion= ({
   puntuacion,
   onChangePuntuacion,
   observaciones,
@@ -11,22 +12,13 @@ export const ValoracionForm = ({
   guardando = false,
   disabled = false,
   textoBoton = "Registrar valoración",
+  errorPuntuacion,
+  errorObservaciones,
 }) => {
   const formularioDeshabilitado = disabled || guardando;
 
   const handleSubmit = (event) => {
     event.preventDefault();
-
-    const valor = Number(puntuacion);
-
-    if (
-      !Number.isInteger(valor) ||
-      valor < 1 ||
-      valor > 100
-    ) {
-      return;
-    }
-
     onSubmit?.(event);
   };
 
@@ -42,19 +34,23 @@ export const ValoracionForm = ({
         </p>
       </div>
 
-      <Input
-        id="puntuacion"
-        label="Puntuación (de 1 a 100)"
-        type="number"
-        min="1"
-        max="100"
-        step="1"
-        placeholder="Introduce una puntuación"
-        value={puntuacion}
-        onChange={onChangePuntuacion}
-        required
-        disabled={formularioDeshabilitado}
-      />
+      <div>
+        <Input
+          id="puntuacion"
+          label="Puntuación (de 1 a 100)"
+          type="number"
+          min="1"
+          max="100"
+          step="1"
+          placeholder="Introduce una puntuación"
+          value={puntuacion}
+          onChange={onChangePuntuacion}
+          required
+          disabled={formularioDeshabilitado}
+        />
+
+        <FieldError mensaje={errorPuntuacion} />
+      </div>
 
       <div className="flex flex-col space-y-1.5">
         <label
@@ -67,13 +63,14 @@ export const ValoracionForm = ({
         <textarea
           id="observaciones"
           rows={4}
-          maxLength={2000}
           value={observaciones}
           onChange={onChangeObservaciones}
           placeholder="Escribe las observaciones de la valoración..."
           disabled={formularioDeshabilitado}
           className="block w-full resize-y rounded-lg border border-gray-300 bg-surface px-3 py-2 text-sm text-content placeholder-gray-400 shadow-sm transition-colors focus:border-health-500 focus:outline-none focus:ring-1 focus:ring-health-500 disabled:cursor-not-allowed disabled:opacity-50"
         />
+
+        <FieldError mensaje={errorObservaciones} />
       </div>
 
       <div className="flex justify-end">

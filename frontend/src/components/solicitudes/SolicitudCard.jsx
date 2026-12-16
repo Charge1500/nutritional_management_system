@@ -40,7 +40,6 @@ export const SolicitudCard = ({
   solicitud,
   esRecibida,
   onAtender,
-  onAtenderRevalorizacion,
   atendiendo = false,
 }) => {
   const {
@@ -65,8 +64,7 @@ export const SolicitudCard = ({
   };
 
   // Solo las solicitudes recibidas y pendientes pueden atenderse.
-  const puedeAtender =
-    esRecibida && estado === "pendiente";
+  const puedeAtender = esRecibida && estado === "pendiente";
 
   const esSolicitudNutricionista = tipo === "nutricionista";
   const esSolicitudRevalorizacion = tipo === "revalorizacion";
@@ -143,7 +141,7 @@ export const SolicitudCard = ({
             <div className="flex justify-end border-t border-gray-100 pt-3">
               <button
                 type="button"
-                onClick={() => onAtender?.(id_solicitud)}
+                onClick={() => onAtender?.(solicitud)}
                 disabled={atendiendo}
                 className="rounded-lg bg-health-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-health-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
@@ -159,9 +157,7 @@ export const SolicitudCard = ({
             <div className="flex justify-end border-t border-gray-100 pt-3">
               <button
                 type="button"
-                onClick={() =>
-                  onAtenderRevalorizacion?.(id_solicitud)
-                }
+                onClick={() => onAtender?.(solicitud)}
                 className="rounded-lg bg-purple-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-purple-700"
               >
                 Atender

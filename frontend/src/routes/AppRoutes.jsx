@@ -44,6 +44,7 @@ import { AdminRequests } from '../pages/Admin/AdminRequests';
 import { NutritionistValorations } from '../pages/Valoraciones/NutritionistValorations ';
 import NutritionistAssignments from '../pages/Assignment/NutritionistAssignments';
 import NutritionistValoracionForm from '../pages/Valoraciones/ValorationForm';
+import AttendRevaluation from '../pages/Valoraciones/AttendRevaluation ';
 
 
 export function AppRoutes() {
@@ -84,6 +85,10 @@ export function AppRoutes() {
             <Route path="/nutricionista/valoraciones" element={<NutritionistValorations />} />
              <Route path="/nutricionista/valoraciones/nuevo" element={<NutritionistValoracionForm/>} />
             <Route path="/nutricionista/solicitudes" element={<NutritionistRequests/>} />
+            <Route
+  path="/nutricionista/solicitudes/:idSolicitud/atender"
+  element={<AttendRevaluation />}
+/>
             <Route path="/nutricionista/dietas/:id" element={<DietDetails />} />
             <Route path="/nutricionista/alimentos/:id" element={<FoodDetails />} />
             <Route path="/nutricionista/asignaciones" element={<NutritionistAssignments />} />
