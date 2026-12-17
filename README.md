@@ -69,9 +69,8 @@ La API local se sirve en `http://localhost:8000`; su documentación interactiva 
 - [Contrato de la API](backend/docs/API_CONTRACT.md): rutas, permisos, esquemas, errores y reportes.
 - [Guía del backend](backend/README.md): configuración, ejecución, pruebas y bases de datos.
 - [Guía del frontend](frontend/README.md): dependencias y configuración del cliente web.
-- [Planificación y evaluación del proyecto](docs/PROJECT_PLAN.md): planificación por hitos, metodología seguida, comparación de las arquitecturas.
+- [Planificación y evaluación del proyecto](docs/Project_Plan.pdf): planificación por hitos, metodología seguida, comparación de las arquitecturas.
 - [Diseño de la base de datos](docs/Database_Plan.pdf): Análisis y reformulación enriquecedora de los requerimientos funcionales e informacionales del sistema, MERX, especificación de las restricciones de integridad establecidas y/o detectadas, valoración de la corrección del diseño de la base de datos.
-
 
 Los detalles de arquitectura, decisiones de diseño, flujos principales y guías de configuración están en la **wiki del repositorio**. El README es solo un punto de entrada rápido; para información exhaustiva, dirígete a la [Wiki](https://github.com/Charge1500/nutritional_management_system/wiki).
 
@@ -87,5 +86,3 @@ Proyecto **RAM + L²** — equipo de 5 integrantes.
 | 3 | Meylí Jiménez Velázquez | [@MenwaLab](https://github.com/MenwaLab) | Frontend  | C-312 |
 | 4 | Ailema Matos Rodríguez | [@Edo-06](https://github.com/Edo-06) | Backend  | C-312 |
 | 5 | Raúl Roberto Espinosa Poma | [@Charge1500](https://github.com/Charge1500) | Backend | C-312 |
-
-> Para el más información sobre la documentación técnica, decisiones de arquitectura y guías de configuración, consulta la **wiki del repositorio**.
