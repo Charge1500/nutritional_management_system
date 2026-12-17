@@ -17,8 +17,7 @@ import {
   obtenerTodasLasDietas,
   obtenerDietaPorId,
 } from "../../services/dietService";
-
-import { obtenerAlimentos } from "../../services/foodService";
+import { obtenerDatosNuevoMenuManual, obtenerDietaParaMenuManual } from "../../services/facades/menusFacade";
 import { crearMenuManual } from "../../services/menuService";
 
 const MenusManualForm = () => {
@@ -39,6 +38,8 @@ const MenusManualForm = () => {
   const [cargandoDieta, setCargandoDieta] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [intentoCarga, setIntentoCarga] = useState(0);
+
+
 
   // Control de consultas de dietas para evitar respuestas obsoletas.
   const consultaDietaRef = useRef(0);
@@ -73,20 +74,19 @@ const MenusManualForm = () => {
   useEffect(() => {
     let componenteActivo = true;
 
+
     const cargarDatos = async () => {
       try {
         setCargando(true);
         limpiarErrorCarga();
 
-        const [dietasData, alimentosData] = await Promise.all([
-          obtenerTodasLasDietas("guardado"),
-          obtenerAlimentos({ estado: "guardado" }),
-        ]);
+        const datos = await obtenerDatosNuevoMenuManual();
 
         if (!componenteActivo) return;
 
-        setDietas(dietasData);
-        setAlimentos(alimentosData);
+        setDietas(datos.dietas);
+        setAlimentos(datos.alimentos);
+
       } catch (err) {
         if (!componenteActivo) return;
         manejarErrorCarga(err);
@@ -124,7 +124,9 @@ const MenusManualForm = () => {
     try {
       setCargandoDieta(true);
 
-      const dieta = await obtenerDietaPorId(Number(nuevoIdDieta));
+      const dieta = await obtenerDietaParaMenuManual(
+        Number(nuevoIdDieta)
+      );
 
       // Ignorar respuestas de consultas anteriores.
       if (consultaActual !== consultaDietaRef.current) return;
@@ -419,11 +421,10 @@ const MenusManualForm = () => {
                             </div>
 
                             <span
-                              className={`shrink-0 text-xs font-medium ${
-                                obligatorio
-                                  ? "text-status-warning"
-                                  : "text-content-muted"
-                              }`}
+                              className={`shrink-0 text-xs font-medium ${obligatorio
+                                ? "text-status-warning"
+                                : "text-content-muted"
+                                }`}
                             >
                               {obligatorio ? "Obligatorio" : "Opcional"}
                             </span>
