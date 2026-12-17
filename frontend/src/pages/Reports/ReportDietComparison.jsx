@@ -1742,15 +1742,17 @@ function DietComparisonContent() {
                 de alimentos diferentes.
               </p>
 
-              <p>
-                <strong className="text-content">
-                  Grupos nutricionales:
+            <p>
+               <strong className="text-content">
+                 Grupos nutricionales:
                 </strong>
-                {' '}
-                un alimento puede pertenecer a más de un grupo,
-                por lo que la suma de las apariciones por grupo
-                puede superar el total de apariciones.
-              </p>
+                 {' '}
+                cada alimento se contabiliza dentro del grupo
+                nutricional al que pertenece. La distribución permite
+                comparar la presencia de los diferentes grupos
+                nutricionales en los menús analizados.
+                </p>
+
 
               <p>
                 <strong className="text-content">
