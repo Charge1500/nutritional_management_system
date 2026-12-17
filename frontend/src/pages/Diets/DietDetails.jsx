@@ -2,92 +2,130 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 
+
 import { AssignNutritionistsModal } from "../../components/Head/AssignNutritionistsModal";
-import { DietNutritionists } from "../../components/Head/DietNutritionists";
-
-
+import { DietNutritionists } from "../../components/diets/DietNutritionists";
 
 import {
   obtenerDietaPorId,
   obtenerDietasAutorizadas,
   eliminarDieta,
   asignarNutricionistasADieta,
+  obtenerPacientesDeDieta,
+  obtenerDisponibilidadCalorica,
 } from "../../services/dietService";
 
 import { obtenerNutricionistas } from "../../services/userService";
 
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
-import { useAuth } from "../../hooks/useAuth";
 import { ConfirmModal } from "../../components/ConfirmModal";
-import { ROLES } from "../../data/roles";
+import ApiError from "../../components/ApiError";
 
+import { useAuth } from "../../hooks/useAuth";
+import { useApiError } from "../../hooks/useApiError";
+
+import { ROLES } from "../../data/roles";
+import { formatearFecha } from "../../utils/dateUtils";
+import { DietPatients } from "../../components/diets/DietPatients";
+import { DietCaloricAvailability } from "../../components/diets/DietCaloricAvailability";
 
 export const DietDetails = () => {
   const { user } = useAuth();
   const { id } = useParams();
   const navigate = useNavigate();
 
+  const esJefe = user?.rol === ROLES.JEFE;
+  const esNutricionista = user?.rol === ROLES.NUTRICIONISTA;
+  const esAdmin = user?.rol === ROLES.ADMIN;
+
   // Datos de la dieta.
   const [dieta, setDieta] = useState(null);
-
-  // Dietas autorizadas para el nutricionista.
   const [dietasAutorizadas, setDietasAutorizadas] = useState([]);
 
-  // Estados de carga y error.
+  // Estados de carga.
   const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState("");
+  const [intentoCarga, setIntentoCarga] = useState(0);
 
   // Estados para eliminar la dieta.
   const [eliminando, setEliminando] = useState(false);
-  const [errorEliminar, setErrorEliminar] = useState("");
   const [modalEliminarAbierto, setModalEliminarAbierto] = useState(false);
 
   // Estados para asignar nutricionistas.
   const [modalAsignacionAbierto, setModalAsignacionAbierto] = useState(false);
   const [nutricionistasDisponibles, setNutricionistasDisponibles] = useState([]);
- 
   const [cargandoNutricionistas, setCargandoNutricionistas] = useState(false);
   const [guardandoAsignacion, setGuardandoAsignacion] = useState(false);
-  const [errorAsignacion, setErrorAsignacion] = useState("");
 
-  const esJefe = user?.rol === ROLES.JEFE;
-  const esNutricionista = user?.rol === ROLES.NUTRICIONISTA;
+  // Pacientes asociados a la dieta.
+  const [pacientes, setPacientes] = useState([]);
+  const [cargandoPacientes, setCargandoPacientes] = useState(true);
 
-  // Carga los datos de la dieta.
+  // Disponibilidad calórica de los menús aprobados de la dieta.
+  const [disponibilidadCalorica, setDisponibilidadCalorica] = useState(null);
+  const [cargandoDisponibilidad, setCargandoDisponibilidad] = useState(false);
+
+  // Manejo independiente de errores por operación.
+  const {
+    error: errorCarga,
+    manejarError: manejarErrorCarga,
+    limpiarErrores: limpiarErrorCarga,
+  } = useApiError();
+
+  const {
+    error: errorEliminacion,
+    manejarError: manejarErrorEliminacion,
+    limpiarErrores: limpiarErrorEliminacion,
+  } = useApiError();
+
+  const {
+    error: errorNutricionistas,
+    manejarError: manejarErrorNutricionistas,
+    limpiarErrores: limpiarErrorNutricionistas,
+  } = useApiError();
+
+  const {
+    error: errorAsignacion,
+    manejarError: manejarErrorAsignacion,
+    limpiarErrores: limpiarErrorAsignacion,
+  } = useApiError();
+
+  const {
+    error: errorPacientes,
+    manejarError: manejarErrorPacientes,
+    limpiarErrores: limpiarErrorPacientes,
+  } = useApiError();
+
+  const {
+    error: errorDisponibilidad,
+    manejarError: manejarErrorDisponibilidad,
+    limpiarErrores: limpiarErrorDisponibilidad,
+  } = useApiError();
+
+  // Carga la dieta y, cuando corresponde, las dietas autorizadas.
   useEffect(() => {
     let componenteActivo = true;
 
     const cargarDatos = async () => {
       try {
+        limpiarErrorCarga();
+
         const dietaObtenida = await obtenerDietaPorId(id);
 
         let autorizadas = [];
 
-        // Solo consultamos las dietas autorizadas
-        // cuando el usuario que entra es nutricionista.
         if (esNutricionista) {
           autorizadas = await obtenerDietasAutorizadas();
         }
 
-        if (componenteActivo) {
-          setDieta(dietaObtenida);
-          setDietasAutorizadas(autorizadas);
-          setError("");
-        }
-      } catch (error) {
-        console.error("Error al cargar los detalles de la dieta:", error);
+        if (!componenteActivo) return;
 
-        if (componenteActivo) {
-          const detalle = error.response?.data?.detail;
-          const mensaje = error.response?.data?.mensaje;
+        setDieta(dietaObtenida);
+        setDietasAutorizadas(autorizadas);
+      } catch (err) {
+        if (!componenteActivo) return;
 
-          setError(
-            (typeof mensaje === "string" && mensaje) ||
-            (typeof detalle === "string" && detalle) ||
-            "No fue posible cargar los detalles de la dieta."
-          );
-        }
+        manejarErrorCarga(err);
       } finally {
         if (componenteActivo) {
           setCargando(false);
@@ -95,121 +133,68 @@ export const DietDetails = () => {
       }
     };
 
+
     cargarDatos();
 
-    // Evita actualizar el componente si se desmonta.
     return () => {
       componenteActivo = false;
     };
-  }, [id, esNutricionista]);
+  }, [
+    id,
+    esNutricionista,
+    intentoCarga,
+    manejarErrorCarga,
+    limpiarErrorCarga,
+  ]);
+  // Carga los pacientes asociados a la dieta.
+  useEffect(() => {
+    let componenteActivo = true;
 
-  // Elimina la dieta.
-  const handleEliminar = async () => {
-    try {
-      setErrorEliminar("");
-      setEliminando(true);
+    const cargarPacientes = async () => {
+      try {
+        setCargandoPacientes(true);
+        limpiarErrorPacientes();
 
-      await eliminarDieta(dieta.id_dieta);
+        const datos = await obtenerPacientesDeDieta(id);
 
-      setModalEliminarAbierto(false);
+        if (componenteActivo) {
+          setPacientes(datos);
+        }
+      } catch (err) {
+        if (!componenteActivo) return;
 
-      // Regresamos al listado después de eliminar correctamente.
-      navigate(-1);
-    } catch (error) {
-      console.error("Error al eliminar la dieta:", error);
+        manejarErrorPacientes(err);
+      } finally {
+        if (componenteActivo) {
+          setCargandoPacientes(false);
+        }
+      }
+    };
 
-      const detalle = error.response?.data?.detail;
-      const mensaje = error.response?.data?.mensaje;
-
-      setErrorEliminar(
-        (typeof mensaje === "string" && mensaje) ||
-        (typeof detalle === "string" && detalle) ||
-        "No se pudo eliminar la dieta. Inténtalo nuevamente."
-      );
-
-      setModalEliminarAbierto(false);
-    } finally {
-      setEliminando(false);
+    if (id && (esJefe || esNutricionista)) {
+      cargarPacientes();
     }
-  };
 
-  // Abre el modal y carga los nutricionistas disponibles.
-  const abrirModalAsignacion = async () => {
-    setModalAsignacionAbierto(true);
-    setCargandoNutricionistas(true);
-    setErrorAsignacion("");
-    setNutricionistasDisponibles([]);
-
-    try {
-      const usuarios = await obtenerNutricionistas();
-     
-
-      // El endpoint devuelve nutricionistas y jefe.
-      // Solo necesitamos los nutricionistas para asignarlos.
-      const nutricionistas = usuarios.filter(
-        (usuario) => usuario.rol === ROLES.NUTRICIONISTA
-      );
-
-      setNutricionistasDisponibles(nutricionistas);
-    } catch (error) {
-      console.error("Error al obtener nutricionistas:", error);
-
-      const detalle = error.response?.data?.detail;
-      const mensaje = error.response?.data?.mensaje;
-
-      setErrorAsignacion(
-        (typeof mensaje === "string" && mensaje) ||
-        (typeof detalle === "string" && detalle) ||
-        "No fue posible cargar la lista de nutricionistas."
-      );
-    } finally {
-      setCargandoNutricionistas(false);
-    }
-  };
-
-  // Guarda los nutricionistas seleccionados para la dieta.
-  const handleConfirmarAsignacion = async (ids) => {
-    try {
-      setGuardandoAsignacion(true);
-      setErrorAsignacion("");
-
-      // Envía al backend la lista de IDs seleccionados.
-      await asignarNutricionistasADieta(dieta.id_dieta, ids);
-
-      // Consultamos nuevamente la dieta para obtener
-      // la lista actualizada de nutricionistas asignados.
-      const dietaActualizada = await obtenerDietaPorId(id);
-
-      setDieta(dietaActualizada);
-
-      // Cerramos el modal después de guardar correctamente.
-      setModalAsignacionAbierto(false);
-    } catch (error) {
-      console.error("Error al asignar nutricionistas:", error);
-
-      const detalle = error.response?.data?.detail;
-      const mensaje = error.response?.data?.mensaje;
-
-      setErrorAsignacion(
-        (typeof mensaje === "string" && mensaje) ||
-        (typeof detalle === "string" && detalle) ||
-        "No fue posible guardar la asignación de nutricionistas."
-      );
-    } finally {
-      setGuardandoAsignacion(false);
-    }
-  };
-
-  // Comprobamos si la dieta está autorizada para el nutricionista.
+    return () => {
+      componenteActivo = false;
+    };
+  }, [
+    id,
+    esJefe,
+    esNutricionista,
+    manejarErrorPacientes,
+    limpiarErrorPacientes,
+  ]);
+  // Comprueba si la dieta está autorizada para el nutricionista.
   const dietaAutorizada = dietasAutorizadas.some(
-    (d) => d.id_dieta === Number(id)
+    (d) => Number(d.id_dieta) === Number(id)
   );
 
-  // Permisos de consulta.
   const puedeVerDieta =
     Boolean(dieta) &&
     (
       esJefe ||
+      esAdmin ||
       (
         esNutricionista &&
         dieta.estado === "guardado" &&
@@ -217,20 +202,140 @@ export const DietDetails = () => {
       )
     );
 
-  // Los grupos y restricciones vienen en el detalle de la dieta.
+  // Carga la disponibilidad calórica solo cuando el usuario puede ver la dieta.
+  useEffect(() => {
+    let componenteActivo = true;
+
+    const cargarDisponibilidad = async () => {
+      try {
+        setCargandoDisponibilidad(true);
+        limpiarErrorDisponibilidad();
+
+        const datos = await obtenerDisponibilidadCalorica(id);
+
+        if (componenteActivo) {
+          setDisponibilidadCalorica(datos);
+        }
+      } catch (err) {
+        if (!componenteActivo) return;
+
+        setDisponibilidadCalorica(null);
+        manejarErrorDisponibilidad(err);
+      } finally {
+        if (componenteActivo) {
+          setCargandoDisponibilidad(false);
+        }
+      }
+    };
+
+    if (id && puedeVerDieta) {
+      cargarDisponibilidad();
+    }
+    return () => {
+      componenteActivo = false;
+    };
+  }, [
+    id,
+    puedeVerDieta,
+    manejarErrorDisponibilidad,
+    limpiarErrorDisponibilidad,
+  ]);
+
+  // Elimina la dieta y regresa al listado.
+  const handleEliminar = async () => {
+    try {
+      limpiarErrorEliminacion();
+      setEliminando(true);
+
+      await eliminarDieta(dieta.id_dieta);
+
+      setModalEliminarAbierto(false);
+      navigate(-1);
+    } catch (err) {
+      manejarErrorEliminacion(err);
+    } finally {
+      setEliminando(false);
+    }
+  };
+
+  // Carga los nutricionistas disponibles para la asignación.
+  const abrirModalAsignacion = async () => {
+    setModalAsignacionAbierto(true);
+    setCargandoNutricionistas(true);
+
+    limpiarErrorNutricionistas();
+    limpiarErrorAsignacion();
+    setNutricionistasDisponibles([]);
+
+    try {
+      const usuarios = await obtenerNutricionistas();
+
+      const nutricionistas = usuarios.filter(
+        (usuario) => usuario.rol === ROLES.NUTRICIONISTA
+      );
+
+      setNutricionistasDisponibles(nutricionistas);
+    } catch (err) {
+      manejarErrorNutricionistas(err);
+    } finally {
+      setCargandoNutricionistas(false);
+    }
+  };
+
+  // Guarda la asignación y actualiza los datos de la dieta.
+  const handleConfirmarAsignacion = async (ids) => {
+    try {
+      setGuardandoAsignacion(true);
+      limpiarErrorAsignacion();
+
+      await asignarNutricionistasADieta(dieta.id_dieta, ids);
+
+      const dietaActualizada = await obtenerDietaPorId(id);
+
+      setDieta(dietaActualizada);
+      setModalAsignacionAbierto(false);
+    } catch (err) {
+      manejarErrorAsignacion(err);
+    } finally {
+      setGuardandoAsignacion(false);
+    }
+  };
+
+  const puedeGestionar = esJefe &&
+    !cargandoPacientes &&
+    !errorPacientes &&
+    pacientes.length === 0;
   const grupos = dieta?.grupos ?? [];
   const restricciones = dieta?.restricciones ?? [];
 
-  // Formateamos la fecha de creación.
-  const fechaCreacion = dieta?.fecha_creacion
-    ? new Date(dieta.fecha_creacion).toLocaleDateString("es", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-      })
-    : "No disponible";
 
-  // Estado de carga.
+  const obtenerTipoRestriccion = (restriccion) => {
+    const minima = Number(restriccion.cantidad_minima);
+    const maxima = Number(restriccion.cantidad_maxima);
+
+    if (minima === 1 && maxima === 1) {
+      return {
+        nombre: "Obligatorio",
+        descripcion: "Debe estar presente en el menú.",
+        estilo: "bg-green-50 text-green-700",
+      };
+    }
+
+    if (minima === 0 && maxima === 0) {
+      return {
+        nombre: "Prohibido",
+        descripcion: "No puede aparecer en el menú.",
+        estilo: "bg-red-50 text-red-700",
+      };
+    }
+
+    return {
+      nombre: "No especificado",
+      descripcion: `Puede o no parecer`,
+      estilo: "bg-amber-50 text-amber-700",
+    };
+  };
+
   if (cargando) {
     return (
       <section className="mx-auto max-w-3xl">
@@ -243,18 +348,19 @@ export const DietDetails = () => {
     );
   }
 
-  // Estado de error.
-  if (error) {
+  // Permite reintentar si falla la consulta de la dieta.
+  if (errorCarga) {
     return (
       <section className="mx-auto max-w-3xl">
         <Card className="space-y-4 py-10 text-center">
           <h1 className="text-xl font-bold text-content">
-            Error al cargar la dieta
+            No se pudieron cargar los detalles de la dieta
           </h1>
 
-          <p className="text-sm text-content-muted">
-            {error}
-          </p>
+          <ApiError
+            mensaje={errorCarga.mensaje}
+            onRetry={() => setIntentoCarga((actual) => actual + 1)}
+          />
 
           <Button
             variant="outline"
@@ -267,7 +373,7 @@ export const DietDetails = () => {
     );
   }
 
-  // Dieta inexistente o usuario sin permisos.
+  // Dieta inexistente o usuario sin permisos de consulta.
   if (!puedeVerDieta) {
     return (
       <section className="mx-auto max-w-3xl">
@@ -318,7 +424,7 @@ export const DietDetails = () => {
           Volver
         </Button>
 
-        {esJefe && (
+        {puedeGestionar && (
           <div className="flex flex-wrap gap-3">
             <Button
               variant="health"
@@ -330,29 +436,19 @@ export const DietDetails = () => {
               Editar dieta
             </Button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setErrorEliminar("");
-                setModalEliminarAbierto(true);
-              }}
+            <Button
+              onClick={handleEliminar}
+              variant="food"
               disabled={eliminando}
-              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Eliminar dieta
-            </button>
+            </Button>
           </div>
         )}
       </div>
 
-      {/* Error devuelto por el backend al intentar eliminar. */}
-      {errorEliminar && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
-        >
-          {errorEliminar}
-        </div>
+      {errorEliminacion && (
+        <ApiError mensaje={errorEliminacion.mensaje} />
       )}
 
       {/* Encabezado. */}
@@ -367,11 +463,10 @@ export const DietDetails = () => {
           </h1>
 
           <span
-            className={`rounded-full px-3 py-1 text-xs font-medium ${
-              dieta.estado === "guardado"
-                ? "bg-green-100 text-green-700"
-                : "bg-slate-100 text-slate-700"
-            }`}
+            className={`rounded-full px-3 py-1 text-xs font-medium ${dieta.estado === "guardado"
+              ? "bg-green-100 text-green-700"
+              : "bg-slate-100 text-slate-700"
+              }`}
           >
             {dieta.estado === "guardado" ? "Guardado" : "Borrador"}
           </span>
@@ -396,10 +491,7 @@ export const DietDetails = () => {
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div>
-            <p className="text-sm text-content-muted">
-              Id
-            </p>
-
+            <p className="text-sm text-content-muted">Id</p>
             <p className="mt-1 font-medium text-content">
               {dieta.id_dieta}
             </p>
@@ -409,7 +501,6 @@ export const DietDetails = () => {
             <p className="text-sm text-content-muted">
               Programa de atención
             </p>
-
             <p className="mt-1 font-medium text-content">
               {dieta.programa || "No especificado"}
             </p>
@@ -419,15 +510,14 @@ export const DietDetails = () => {
             <p className="text-sm text-content-muted">
               Fecha de creación
             </p>
-
             <p className="mt-1 font-medium text-content">
-              {fechaCreacion}
+              {formatearFecha(dieta.fecha_creacion)}
             </p>
           </div>
         </div>
       </Card>
 
-      {/* Nutricionistas asignados. Solo visible para el jefe. */}
+      {/* Nutricionistas asignados. */}
       {esJefe && (
         <DietNutritionists
           nutricionistas={dieta.nutricionistas ?? []}
@@ -435,6 +525,21 @@ export const DietDetails = () => {
           onAsignar={abrirModalAsignacion}
         />
       )}
+
+      {!esAdmin && (
+        <DietPatients
+          pacientes={pacientes}
+          cargando={cargandoPacientes}
+          error={errorPacientes?.mensaje || ""}
+        />
+      )}
+
+      {/* Disponibilidad calórica de los menús aprobados. */}
+      <DietCaloricAvailability
+        disponibilidad={disponibilidadCalorica}
+        cargando={cargandoDisponibilidad}
+        error={errorDisponibilidad?.mensaje || ""}
+      />
 
       {/* Grupos nutricionales. */}
       <Card className="space-y-4">
@@ -482,85 +587,103 @@ export const DietDetails = () => {
         )}
       </Card>
 
-      {/* Restricciones alimentarias. */}
-      <Card className="space-y-4">
+
+      {/* Restricciones alimentarias */}
+      <Card className="space-y-5">
         <div>
           <h2 className="text-lg font-semibold text-content">
             Restricciones alimentarias
           </h2>
 
           <p className="mt-1 text-sm text-content-muted">
-            Cantidades mínimas y máximas definidas para los alimentos.
+            Alimentos que deben estar presentes o que no pueden aparecer
+            en los menús de esta dieta.
           </p>
         </div>
 
         {restricciones.length === 0 ? (
-          <p className="text-sm text-content-muted">
-            No hay restricciones alimentarias registradas.
-          </p>
+          <div className="rounded-xl border border-dashed border-border bg-background px-4 py-8 text-center">
+            <p className="font-medium text-content">
+              No hay restricciones alimentarias
+            </p>
+
+            <p className="mt-1 text-sm text-content-muted">
+              Esta dieta no tiene alimentos obligatorios ni prohibidos.
+            </p>
+          </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-gray-200 text-content-muted">
-                  <th className="px-4 py-3 font-medium">
-                    Alimento
-                  </th>
+          <div className="space-y-3">
+            {restricciones.map((restriccion) => {
+              const tipo = obtenerTipoRestriccion(restriccion);
 
-                  <th className="px-4 py-3 font-medium">
-                    Cantidad mínima
-                  </th>
+              const idAlimento =
+                restriccion.id_alimento ??
+                restriccion.alimento?.id_alimento;
 
-                  <th className="px-4 py-3 font-medium">
-                    Cantidad máxima
-                  </th>
+              return (
+                <div
+                  key={idAlimento}
+                  className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-food-50 text-food-700">
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        className="h-5 w-5"
+                        aria-hidden="true"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M4 12h16M12 4v16"
+                        />
+                      </svg>
+                    </div>
 
-                  <th className="px-4 py-3 font-medium">
-                    Acciones
-                  </th>
-                </tr>
-              </thead>
+                    <div className="min-w-0">
+                      <p className="font-medium text-content">
+                        {restriccion.alimento?.nombre_alimento ??
+                          `Alimento ${idAlimento}`}
+                      </p>
 
-              <tbody>
-                {restricciones.map((restriccion) => (
-                  <tr
-                    key={`${dieta.id_dieta}-${restriccion.alimento?.id_alimento}`}
-                    className="border-b border-gray-100 last:border-0"
-                  >
-                    <td className="px-4 py-3 font-medium text-content">
-                      {restriccion.alimento?.nombre_alimento ?? "—"}
-                    </td>
+                      <p className="mt-1 text-xs text-content-muted">
+                        {tipo.descripcion}
+                      </p>
+                    </div>
+                  </div>
 
-                    <td className="px-4 py-3 text-content">
-                      {restriccion.cantidad_minima ?? "—"}{" "}
-                      {restriccion.unidad_medida}
-                    </td>
+                  <div className="flex items-center justify-between gap-3 sm:justify-end">
+                    <span
+                      className={`inline-flex w-fit rounded-full px-3 py-1.5 text-xs font-semibold ${tipo.estilo}`}
+                    >
+                      {tipo.nombre}
+                    </span>
 
-                    <td className="px-4 py-3 text-content">
-                      {restriccion.cantidad_maxima ?? "—"}{" "}
-                      {restriccion.unidad_medida}
-                    </td>
-
-                    <td className="px-4 py-3">
+                    {idAlimento && (
                       <button
                         type="button"
                         onClick={() =>
                           navigate(
-                            `/nutricionista/alimentos/${restriccion.alimento?.id_alimento}`
+                            `/nutricionista/alimentos/${idAlimento}`
                           )
                         }
                         className="whitespace-nowrap text-xs font-medium text-health-600 hover:text-health-700 hover:underline"
                       >
-                        Ver detalles →
+                        Ver alimento →
                       </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </Card>
+
 
       {/* Acción para diseñar un menú. */}
       {esNutricionista && (
@@ -604,7 +727,7 @@ export const DietDetails = () => {
                 variant="health"
                 onClick={() =>
                   navigate(
-                    `/nutricionista/menus/nuevo?id_dieta=${dieta.id_dieta}`
+                    `/nutricionista/menus/nuevo`
                   )
                 }
                 className="w-full gap-2 sm:w-auto"
@@ -617,7 +740,7 @@ export const DietDetails = () => {
         </Card>
       )}
 
-      {/* Modal para asignar nutricionistas. Solo se renderiza una vez. */}
+      {/* Asignación de nutricionistas. */}
       {esJefe && (
         <AssignNutritionistsModal
           abierto={modalAsignacionAbierto}
@@ -625,16 +748,21 @@ export const DietDetails = () => {
           asignados={dieta.nutricionistas ?? []}
           cargando={cargandoNutricionistas}
           guardando={guardandoAsignacion}
-          error={errorAsignacion}
+          error={
+            errorNutricionistas?.mensaje ||
+            errorAsignacion?.mensaje ||
+            ""
+          }
           onCancelar={() => {
-            setErrorAsignacion("");
+            limpiarErrorNutricionistas();
+            limpiarErrorAsignacion();
             setModalAsignacionAbierto(false);
           }}
           onConfirmar={handleConfirmarAsignacion}
         />
       )}
 
-      {/* Modal para confirmar la eliminación. */}
+      {/* Confirmación de eliminación. */}
       <ConfirmModal
         abierto={modalEliminarAbierto}
         titulo="Eliminar dieta"
@@ -644,7 +772,10 @@ export const DietDetails = () => {
         cargando={eliminando}
         peligro={true}
         onConfirmar={handleEliminar}
-        onCancelar={() => setModalEliminarAbierto(false)}
+        onCancelar={() => {
+          limpiarErrorEliminacion();
+          setModalEliminarAbierto(false);
+        }}
       />
     </section>
   );

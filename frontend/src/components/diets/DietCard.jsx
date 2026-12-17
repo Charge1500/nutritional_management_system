@@ -2,6 +2,7 @@
 import { Card } from "../Card";
 import { Button } from "../Button";
 import { useNavigate } from "react-router-dom";
+import { formatearFecha } from "../../utils/dateUtils";
 
 export const DietCard = ({ diet }) => {
   const navigate = useNavigate();
@@ -10,14 +11,7 @@ export const DietCard = ({ diet }) => {
     navigate(`/nutricionista/dietas/${diet.id_dieta}`);
   };
 
-  const fechaCreacion = diet.fecha_creacion
-    ? new Date(diet.fecha_creacion).toLocaleDateString("es", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-      })
-    : "No disponible";
-
+ 
   const esBorrador = diet.estado === "borrador";
 
   return (
@@ -51,7 +45,7 @@ export const DietCard = ({ diet }) => {
 
       {/* Fecha de creación. */}
       <p className="text-sm text-content-muted">
-        Fecha de creación: {fechaCreacion}
+        Fecha de creación: {formatearFecha(diet.fecha_creacion)}
       </p>
 
       {/* Botón para consultar el detalle. */}

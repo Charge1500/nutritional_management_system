@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     redis_port: int = 6379
 
     # Seguridad
-    secret_key: str
+    secret_key: str = Field(min_length=32)
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 60
 

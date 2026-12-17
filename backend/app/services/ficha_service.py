@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from app.core.errors import AppError, sin_permiso
+from app.services.cache_invalidation import invalidate_food_availability
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,7 @@ def save_sheet(db: Connection, mongo_db: Database, user: dict, food_id: int, inf
         mongo_db[COLLECTION].replace_one({"id_alimento": food_id}, document, upsert=True)
     except WriteError:  
         raise AppError(422, "DATOS_INVALIDOS", "La ficha no cumple el esquema de la colección.")
+    invalidate_food_availability(db, food_id)
     return document
 
 

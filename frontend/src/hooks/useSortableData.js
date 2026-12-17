@@ -2,10 +2,25 @@
 
 import { useMemo, useState } from 'react';
 
-// Un valor vacío siempre se manda al final, sin importar el sentido del orden.
+/// <summary>
+/// Determina si un valor debe tratarse como "vacío" al ordenar.
+/// Los valores vacíos siempre van al final, sin importar la dirección,
+/// para que las filas incompletas no dominen la vista.
+/// </summary>
+/// <param name="value">Valor a evaluar.</param>
+/// <returns>true si es null, undefined o NaN.</returns>
 const isEmpty = (value) => value === null || value === undefined || Number.isNaN(value);
 
-// Compara dos valores no vacíos.
+/// <summary>
+/// Compara dos valores no vacíos respetando el tipo.
+/// Números: resta directa. Texto: localeCompare con locale español, orden
+/// numérico interno ("2" antes de "10") y sensibilidad base (ignora tildes y
+/// mayúsculas). Se eligió esta combinación para que el orden coincida con la
+/// percepción del usuario en nombres de alimentos y fechas formateadas.
+/// </summary>
+/// <param name="a">Primer valor.</param>
+/// <param name="b">Segundo valor.</param>
+/// <returns>Número negativo, cero o positivo según el orden relativo.</returns>
 const compareValues = (a, b) => {
   if (typeof a === 'number' && typeof b === 'number') return a - b; // números: resta directa
 
@@ -13,8 +28,17 @@ const compareValues = (a, b) => {
   return String(a).localeCompare(String(b), 'es', { numeric: true, sensitivity: 'base' });
 };
 
-// rows: filas a ordenar.
-// columns: [{ key, getText, sortValue? }]; sortValue permite ordenar por algo distinto al texto mostrado (ej. la fecha real y no "14/09/2026").
+/// <summary>
+/// Hook reutilizable para ordenar tablas dinámicamente por columnas de texto o
+/// numéricas. No muta el arreglo recibido (usa [...rows].sort) y respeta el
+/// orden original hasta que el usuario solicita un orden.
+/// </summary>
+/// <param name="rows">Filas a ordenar (no se modifican).</param>
+/// <param name="columns">Definición de columnas: { key, getText, sortValue? }.
+/// sortValue permite ordenar por un valor distinto al texto mostrado (p. ej.
+/// la fecha real y no "14/09/2026").</param>
+/// <returns>{ sortedRows, sortConfig, requestSort }: filas ordenadas, columna
+/// y dirección activas, y función para solicitar un orden.</returns>
 export function useSortableData(rows, columns) {
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' }); // sin orden al inicio
 
@@ -37,7 +61,12 @@ export function useSortableData(rows, columns) {
     });
   }, [rows, columns, sortConfig]); // se recalcula solo si cambia alguno de estos
 
-  // Primer clic en una columna: ascendente. Clics siguientes: alterna asc/desc.
+  /// <summary>
+/// Solicita un nuevo ordenamiento por la columna indicada.
+/// Regla no obvia: el primer clic en una columna nueva siempre es ascendente;
+/// los clics subsiguientes en la misma columna alternan asc/desc.
+/// </summary>
+/// <param name="key">Clave de la columna (coincide con columns[].key).</param>
   const requestSort = (key) => {
     setSortConfig((current) => ({
       key,

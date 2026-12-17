@@ -1,47 +1,80 @@
-import { obtenerUsuarioPorId } from "../userService";
+
 import {
   obtenerMenuPorId,
-  obtenerAlimentosDeMenu
 } from "../menuService";
+
 import {
   obtenerDietaPorId,
-  
+  obtenerDietasAutorizadas,
+  obtenerTodasLasDietas,
+  obtenerPacientesDeDieta,
 } from "../dietService";
 
+import { obtenerAlimentos } from "../foodService";
 
-export const obtenerDetallesMenu = (idMenu) => {
-  // 1. Obtener el menú.
-  const menu = obtenerMenuPorId(idMenu);
+// Obtiene toda la información necesaria para mostrar
+// los detalles de un menú y su dieta asociada.
+export const obtenerDetallesMenu = async (idMenu) => {
+  const menu =  await obtenerMenuPorId(idMenu);
+  const dieta = await obtenerDietaPorId(menu.id_dieta);
 
-  // Si no existe, no tiene sentido continuar.
-  if (!menu) return null;
-
-  // 2. Obtener el nutricionista que creó el menú.
-  const creador = obtenerUsuarioPorId(
-    menu.id_usuario_creador
-  );
-
-  // 3. Obtener la dieta asociada.
-  const dieta = obtenerDietaPorId(menu.id_dieta);
-
-  // 4. Obtener los grupos nutricionales de esa dieta.
-  const grupos = dieta.grupos;
-
-  // 5. Obtener los alimentos del menú y sus grupos.
-  const alimentos = obtenerAlimentosDeMenu(menu.id_menu).map(
-    (alimento) => ({
-      ...alimento,
-      grupos: (alimento.id_alimento),//arreglar
-    })
-  );
-  
-
-  // Devolver todos los datos organizados.
   return {
     menu,
-    creador,
     dieta,
-    grupos,
+  };
+};
+
+// Obtiene los pacientes asociados a la dieta de un menú.
+// Se utiliza cuando el usuario tiene permiso para asignar el menú.
+export const obtenerPacientesParaAsignarMenu = async (idDieta) => {
+  if (!idDieta) {
+    return [];
+  }
+
+  return  obtenerPacientesDeDieta(idDieta);
+};
+
+// Obtiene las dietas autorizadas para el nutricionista
+// que ha iniciado sesión.
+export const obtenerDatosNuevoMenuAutomatico = async () => {
+  const dietas = await obtenerDietasAutorizadas();
+
+  return {
+    dietas,
+  };
+};
+
+// Obtiene los grupos nutricionales asociados a una dieta.
+export const obtenerGruposDeDietaParaMenu = async (idDieta) => {
+  if (!idDieta) {
+    return [];
+  }
+
+  const dieta = await obtenerDietaPorId(idDieta);
+
+  return dieta.grupos || [];
+};
+
+// Datos iniciales para crear un menú manual.
+export const obtenerDatosNuevoMenuManual = async () => {
+  const [dietas, alimentos] = await Promise.all([
+    obtenerTodasLasDietas("guardado"),
+    obtenerAlimentos({ estado: "guardado" }),
+  ]);
+
+  return {
+    dietas,
     alimentos,
   };
+};
+
+// Obtiene las restricciones de la dieta seleccionada.
+export const obtenerDietaParaMenuManual = async (idDieta) => {
+  return  obtenerDietaPorId(idDieta);
+};
+
+export const obtenerDietasParaListadoMenu = async (esJefe) => {
+  return esJefe
+    ? obtenerTodasLasDietas()
+    : obtenerDietasAutorizadas();
 };

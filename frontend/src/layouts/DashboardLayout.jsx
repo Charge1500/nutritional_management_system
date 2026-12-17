@@ -3,7 +3,11 @@ import { Outlet } from 'react-router-dom';
 import { Navbar } from '../components/Navbar';
 import { Sidebar } from '../components/Sidebar';
 
-// Estructura común de todas las pantallas privadas: navbar arriba, sidebar a la izquierda, contenido en centro
+/// <summary>
+/// Layout común de todas las pantallas privadas.
+/// Estructura: Navbar fija arriba, Sidebar a la izquierda  y contenido de la
+/// ruta hija en <main> mediante <Outlet />.
+/// </summary>
 export const DashboardLayout = () => {
   // Solo afecta a pantallas pequeñas, en escritorio el sidebar siempre es visible
   const [sidebarOpen, setSidebarOpen] = useState(false);

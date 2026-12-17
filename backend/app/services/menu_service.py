@@ -510,14 +510,18 @@ def update_menu(
 
 
 def delete_menu(db: Connection, id_menu: int, user: dict) -> None:
-    """Elimina un menú en borrador y su composición."""
+    """Elimina un menú en borrador o rechazado y su composición."""
     menu = _get_menu_row_for_update(db, id_menu)
     if menu is None:
         raise AppError(404, "NO_ENCONTRADO", "El menú no existe.")
     if user["rol"] != "jefe" and menu["id_creador"] != user["id_usuario"]:
         raise sin_permiso()
-    if menu["estado"] != "borrador":
-        raise AppError(409, "MENU_NO_BORRADOR", "Solo se pueden eliminar menús en borrador.")
+    if menu["estado"] not in ("borrador", "rechazado"):
+        raise AppError(
+            409,
+            "MENU_NO_BORRADOR",
+            "Solo se pueden eliminar menús en borrador o rechazados.",
+        )
 
     try:
         db.execute(text("DELETE FROM menu WHERE id_menu = :id_menu"), {"id_menu": id_menu})
@@ -551,13 +555,15 @@ def list_menus(db: Connection, user: dict, id_dieta: int | None = None, estado: 
     """Lista menús accesibles al usuario, incluyendo otros nutricionistas de la dieta.
 
     Con ``id_dieta`` devuelve todos los de esa dieta (si el usuario la atiende).
-    Sin ella, el jefe ve todos y cada nutricionista los de sus dietas y los que creó;
-    pacientes y administradores no ven ninguno.
+    Sin ella, el jefe y el administrador ven todos y cada nutricionista los de sus
+    dietas y los que creó; los pacientes no ven ninguno.
     """
     if id_dieta is not None:
         if not _diet_exists(db, id_dieta):
             raise AppError(404, "NO_ENCONTRADO", "La dieta no existe.")
-        if not dieta_service.nutritionist_attends_diet(db, user["id_usuario"], id_dieta):
+        if user["rol"] != "admin" and not dieta_service.nutritionist_attends_diet(
+            db, user["id_usuario"], id_dieta
+        ):
             raise sin_permiso()
 
     filtros: list[str] = []
@@ -568,7 +574,7 @@ def list_menus(db: Connection, user: dict, id_dieta: int | None = None, estado: 
     if id_dieta is not None:
         filtros.append("AND m.id_dieta = :id_dieta")
         params["id_dieta"] = id_dieta
-    elif user["rol"] != "jefe":
+    elif user["rol"] not in ("jefe", "admin"):
         filtros.append("""
           AND (EXISTS (
                 SELECT 1 FROM nutricionista_dieta nd
@@ -600,11 +606,11 @@ def list_menus(db: Connection, user: dict, id_dieta: int | None = None, estado: 
 
 
 def get_menu(db: Connection, id_menu: int, user: dict) -> dict:
-    """Obtiene un menú si el usuario atiende su dieta o es jefe."""
+    """Obtiene un menú si el usuario atiende su dieta o es jefe o administrador."""
     menu = _get_menu_row(db, id_menu)
     if menu is None:
         raise AppError(404, "NO_ENCONTRADO", "El menú no existe.")
-    if user["rol"] != "jefe":
+    if user["rol"] not in ("jefe", "admin"):
         if not dieta_service.nutritionist_attends_diet(db, user["id_usuario"], menu["id_dieta"]):
             raise sin_permiso()
     return _get_menu_detail(db, id_menu)

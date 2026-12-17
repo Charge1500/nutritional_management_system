@@ -2,6 +2,14 @@ import { NavLink } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { NAV_LINKS_BY_ROLE } from '../routes/navigation';
 
+/// <summary>
+/// Menú lateral de navegación por rol.
+/// En pantallas grandes se muestra siempre como aside estático; en móviles
+/// se desliza desde la izquierda y se cierra con un backdrop. Los enlaces se
+/// cargan desde NAV_LINKS_BY_ROLE según el rol del usuario.
+/// </summary>
+/// <param name="isOpen">Controla la visibilidad en móvil.</param>
+/// <param name="setIsOpen">Setter para cerrar el menú al pulsar un enlace o el backdrop.</param>
 export const Sidebar = ({ isOpen, setIsOpen }) => {
   const { user } = useAuth();
   // useAuth garantiza que user.rol es válido, `?? []` cubre el caso sin sesión

@@ -253,9 +253,9 @@ GROUP BY ma.id_menu_asignado, ma.id_nutricionista, ma.fecha_asignacion;
 --  * 2 solicitudes de nutricionista a nutricionista.
 -- ---------------------------------------------------------------------
 INSERT INTO solicitud (id_solicitud, id_remitente, id_destinatario, fecha_solicitud, estado, descripcion) VALUES
-(1, 6,  3, '2026-10-14 09:00', 'pendiente', 'No estoy de acuerdo con la última valoración.'),
+(1, 6,  3, '2026-10-14 09:00', 'atendida', 'No estoy de acuerdo con la última valoración.'),
 (2, 9,  4, '2026-10-30 09:30', 'pendiente', 'Solicito revisar mi plan nutricional.'),
-(3, 13, 5, '2026-10-15 10:00', 'pendiente', 'Quisiera una nueva evaluación.'),
+(3, 13, 5, '2026-10-15 10:00', 'atendida', 'Quisiera una nueva evaluación.'),
 (4, 3,  2, '2026-10-01 08:00', 'pendiente', 'Necesito un menú proteico para pacientes de rehabilitación.'),
 (5, 4,  5, '2026-10-02 08:30', 'pendiente', 'Falta registrar un alimento bajo en sodio.');
  

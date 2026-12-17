@@ -53,7 +53,7 @@ export const GroupCard = ({ group }) => {
         <button
           type="button"
           onClick={() =>
-            navigate(`/jefe/grupos/${group.id_grupo_nutricional}`)
+            navigate(`/nutricionista/grupos/${group.id_grupo_nutricional}`)
           }
           className="flex-1 rounded-lg border border-health-500 px-3 py-2 text-sm font-medium text-health-600 transition hover:bg-health-500/10"
         >
