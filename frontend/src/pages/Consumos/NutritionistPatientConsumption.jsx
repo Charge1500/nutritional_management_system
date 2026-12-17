@@ -5,13 +5,10 @@ import { Card } from "../../components/Card";
 import { DietSelect } from "../../components/diets/DietSelect"; 
 import { PatientSelect } from "../../components/patient/PatientFiltro"; 
 import ConsumoPacienteCard from "../../components/consumo/ConsumoPacienteCard";
-
 import {
-  obtenerMisPacientes,
-  obtenerDietasAutorizadas,
-} from "../../services/dietService";
-
-import { obtenerConsumosDePaciente } from "../../services/asignacionService";
+  obtenerDatosPacientesNutricionista,
+  obtenerConsumosPaciente,
+} from "../../services/facades/nutritionistPatientFacade";
 
 export const NutritionistPatientConsumption = () => {
   const [pacientes, setPacientes] = useState([]);
@@ -42,10 +39,8 @@ export const NutritionistPatientConsumption = () => {
         setCargandoInicial(true);
         setErrorInicial("");
 
-        const [datosDietas, datosPacientes] = await Promise.all([
-          obtenerDietasAutorizadas(),
-          obtenerMisPacientes(),
-        ]);
+      const { dietas: datosDietas, pacientes: datosPacientes } =
+  await obtenerDatosPacientesNutricionista();
 
         if (componenteActivo) {
           setDietas(datosDietas);
@@ -80,64 +75,61 @@ export const NutritionistPatientConsumption = () => {
     );
   }, [pacientes, idDieta]);
 
-  // Cambia la dieta y limpia el paciente si ya no pertenece a ella.
-  const handleCambiarDieta = (nuevaDieta) => {
-    setIdDieta(nuevaDieta);
+ 
+ // Cambia el paciente seleccionado y limpia los datos anteriores.
+const handleCambiarPaciente = (nuevoPaciente) => {
+  setIdPaciente(nuevoPaciente);
+  setConsumos([]);
+  setErrorConsumos("");
+  setCargandoConsumos(Boolean(nuevoPaciente));
+};
 
-    if (
-      idPaciente &&
-      nuevaDieta !== "todas"
-    ) {
-      const pacientePertenece = pacientes.find(
-        (paciente) =>
-          String(paciente.id_usuario) === idPaciente &&
-          paciente.ids_dietas?.includes(Number(nuevaDieta))
-      );
+// Cambia la dieta y limpia el paciente si ya no pertenece a ella.
+const handleCambiarDieta = (nuevaDieta) => {
+  setIdDieta(nuevaDieta);
 
-      if (!pacientePertenece) {
-        setIdPaciente("");
+  if (idPaciente && nuevaDieta !== "todas") {
+    const pacientePertenece = pacientes.find(
+      (paciente) =>
+        String(paciente.id_usuario) === idPaciente &&
+        paciente.ids_dietas?.includes(Number(nuevaDieta))
+    );
+
+    if (!pacientePertenece) {
+      handleCambiarPaciente("");
+    }
+  }
+};
+  // Consulta los consumos del paciente seleccionado.
+useEffect(() => {
+  if (!idPaciente) return;
+
+  let componenteActivo = true;
+
+  const cargarConsumos = async () => {
+    try {
+      const datos = await obtenerConsumosPaciente(idPaciente);
+
+      if (componenteActivo) {
+        setConsumos(datos);
+      }
+    } catch (error) {
+      if (componenteActivo) {
+        setErrorConsumos(obtenerMensajeError(error));
+      }
+    } finally {
+      if (componenteActivo) {
+        setCargandoConsumos(false);
       }
     }
   };
 
-  // Consulta los consumos del paciente seleccionado.
-  useEffect(() => {
-    if (!idPaciente) {
-      setConsumos([]);
-      setErrorConsumos("");
-      return;
-    }
+  cargarConsumos();
 
-    let componenteActivo = true;
-
-    const cargarConsumos = async () => {
-      try {
-        setCargandoConsumos(true);
-        setConsumos([]);
-        setErrorConsumos("");
-
-        const datos = await obtenerConsumosDePaciente(idPaciente);
-
-        if (componenteActivo) {
-          setConsumos(datos);
-        }
-      } catch (error) {
-        if (componenteActivo) {
-          setErrorConsumos(obtenerMensajeError(error));
-        }
-      } finally {
-        if (componenteActivo) {
-          setCargandoConsumos(false);
-        }
-      }
-    };
-
-    cargarConsumos();
-
-    return () => {
-      componenteActivo = false;
-    };
-  }, [idPaciente]);
+  return () => {
+    componenteActivo = false;
+  };
+}, [idPaciente]);
 
   const pacienteSeleccionado = pacientes.find(
     (paciente) => String(paciente.id_usuario) === idPaciente
@@ -178,7 +170,7 @@ export const NutritionistPatientConsumption = () => {
           <PatientSelect
             pacientes={pacientesFiltrados}
             value={idPaciente}
-            onChange={setIdPaciente}
+            onChange={handleCambiarPaciente}
             disabled={cargandoInicial}
             cargando={cargandoInicial}
           />
