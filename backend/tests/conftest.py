@@ -1,4 +1,5 @@
 import mongomock
+import fakeredis
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -16,8 +17,14 @@ def mongo_fake():
 
 
 @pytest.fixture()
-def client(mongo_fake):
+def login_redis():
+    return fakeredis.FakeRedis(decode_responses=True)
+
+
+@pytest.fixture()
+def client(mongo_fake, login_redis, monkeypatch):
     app.dependency_overrides[get_mongo_db] = lambda: mongo_fake
+    monkeypatch.setattr("app.core.login_rate_limit.get_redis", lambda: login_redis)
     yield TestClient(app)
     app.dependency_overrides.clear()
 
