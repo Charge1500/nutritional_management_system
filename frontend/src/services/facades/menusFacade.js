@@ -15,8 +15,8 @@ import { obtenerAlimentos } from "../foodService";
 // Obtiene toda la información necesaria para mostrar
 // los detalles de un menú y su dieta asociada.
 export const obtenerDetallesMenu = async (idMenu) => {
-  const menu = await obtenerMenuPorId(idMenu);
-  const dieta = await obtenerDietaPorId(menu.id_dieta);
+  const menu =  obtenerMenuPorId(idMenu);
+  const dieta = obtenerDietaPorId(menu.id_dieta);
 
   return {
     menu,
@@ -31,13 +31,13 @@ export const obtenerPacientesParaAsignarMenu = async (idDieta) => {
     return [];
   }
 
-  return await obtenerPacientesDeDieta(idDieta);
+  return  obtenerPacientesDeDieta(idDieta);
 };
 
 // Obtiene las dietas autorizadas para el nutricionista
 // que ha iniciado sesión.
 export const obtenerDatosNuevoMenuAutomatico = async () => {
-  const dietas = await obtenerDietasAutorizadas();
+  const dietas = obtenerDietasAutorizadas();
 
   return {
     dietas,
@@ -50,7 +50,7 @@ export const obtenerGruposDeDietaParaMenu = async (idDieta) => {
     return [];
   }
 
-  const dieta = await obtenerDietaPorId(idDieta);
+  const dieta = obtenerDietaPorId(idDieta);
 
   return dieta.grupos || [];
 };
@@ -70,5 +70,11 @@ export const obtenerDatosNuevoMenuManual = async () => {
 
 // Obtiene las restricciones de la dieta seleccionada.
 export const obtenerDietaParaMenuManual = async (idDieta) => {
-  return await obtenerDietaPorId(idDieta);
+  return  obtenerDietaPorId(idDieta);
+};
+
+export const obtenerDietasParaListadoMenu = async (esJefe) => {
+  return esJefe
+    ? obtenerTodasLasDietas()
+    : obtenerDietasAutorizadas();
 };
