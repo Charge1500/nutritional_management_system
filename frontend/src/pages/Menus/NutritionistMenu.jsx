@@ -45,6 +45,7 @@ export const NutritionistMenu = () => {
   } = useApiError();
 
   const esJefe = user?.rol === "jefe";
+  const esAdmin = user?.rol === "admin";
 
   // Cargar dietas disponibles.
   useEffect(() => {
@@ -189,19 +190,21 @@ export const NutritionistMenu = () => {
             </Button>
           )}
 
-          <Button
-            variant="food"
-            onClick={crearMenuAutomatico}
-          >
-            + Generar menú automático
-          </Button>
+          {!esAdmin && (
+            <Button
+              variant="food"
+              onClick={crearMenuAutomatico}
+            >
+              + Generar menú automático
+            </Button>
+          )}
         </div>
       </div>
 
       {/* Resumen */}
       <div className="rounded-xl border border-gray-100 bg-surface p-4 shadow-soft">
         <p className="text-sm text-content-muted">
-          {filtro === "propios"
+          {filtro === "propios" && !esAdmin
             ? "Total de menús creados por ti"
             : "Total de menús disponibles"}
         </p>
@@ -233,17 +236,19 @@ export const NutritionistMenu = () => {
               Todos
             </button>
 
-            <button
-              type="button"
-              onClick={() => setFiltro("propios")}
-              className={`rounded-md px-4 py-2 text-sm font-medium transition ${
-                filtro === "propios"
-                  ? "bg-surface text-health-700 shadow-sm"
-                  : "text-content-muted hover:text-content"
-              }`}
-            >
-              Mis menús
-            </button>
+            {!esAdmin && (
+              <button
+                type="button"
+                onClick={() => setFiltro("propios")}
+                className={`rounded-md px-4 py-2 text-sm font-medium transition ${
+                  filtro === "propios"
+                    ? "bg-surface text-health-700 shadow-sm"
+                    : "text-content-muted hover:text-content"
+                }`}
+              >
+                Mis menús
+              </button>
+            )}
           </div>
 
           {/* Selector de dieta */}

@@ -26,6 +26,37 @@ def test_login_clave_incorrecta(client):
     assert r.status_code == 401 and r.json()["codigo"] == "CREDENCIALES_INVALIDAS"
 
 
+def test_login_is_limited_after_five_failed_attempts(client):
+    payload = {"identificador": "alberto.cabrera@menus.local", "contrasena": "incorrecta"}
+    for _ in range(5):
+        response = client.post("/api/v1/auth/login", json=payload)
+        assert response.status_code == 401
+
+    limited = client.post("/api/v1/auth/login", json=payload)
+    assert limited.status_code == 429
+    assert limited.json()["codigo"] == "LIMITE_LOGIN"
+
+
+def test_successful_login_clears_failed_attempts(client):
+    identifier = "alberto.cabrera@menus.local"
+    for _ in range(4):
+        assert client.post(
+            "/api/v1/auth/login",
+            json={"identificador": identifier, "contrasena": "incorrecta"},
+        ).status_code == 401
+
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"identificador": identifier, "contrasena": PASSWORD},
+    ).status_code == 200
+    for _ in range(5):
+        response = client.post(
+            "/api/v1/auth/login",
+            json={"identificador": identifier, "contrasena": "incorrecta"},
+        )
+        assert response.status_code == 401
+
+
 def test_login_paciente_pendiente(client):
     r = client.post("/api/v1/auth/login", json={"identificador": "16", "contrasena": PASSWORD})
     assert r.status_code == 403 and r.json()["codigo"] == "CUENTA_PENDIENTE"

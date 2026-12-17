@@ -37,6 +37,7 @@ export const DietDetails = () => {
 
   const esJefe = user?.rol === ROLES.JEFE;
   const esNutricionista = user?.rol === ROLES.NUTRICIONISTA;
+  const esAdmin = user?.rol === ROLES.ADMIN;
 
   // Datos de la dieta.
   const [dieta, setDieta] = useState(null);
@@ -193,6 +194,7 @@ export const DietDetails = () => {
     Boolean(dieta) &&
     (
       esJefe ||
+      esAdmin ||
       (
         esNutricionista &&
         dieta.estado === "guardado" &&
@@ -524,11 +526,13 @@ export const DietDetails = () => {
         />
       )}
 
-      <DietPatients
-        pacientes={pacientes}
-        cargando={cargandoPacientes}
-        error={errorPacientes?.mensaje || ""}
-      />
+      {!esAdmin && (
+        <DietPatients
+          pacientes={pacientes}
+          cargando={cargandoPacientes}
+          error={errorPacientes?.mensaje || ""}
+        />
+      )}
 
       {/* Disponibilidad calórica de los menús aprobados. */}
       <DietCaloricAvailability

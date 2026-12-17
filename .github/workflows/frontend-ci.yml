@@ -1,0 +1,72 @@
+
+name: Frontend CI
+
+on:
+  push:
+    branches:
+      - develop
+      - 'feature/**'
+      - 'feat/**'
+      - 'test/**'
+      - 'ci/**'
+
+  pull_request:
+    branches:
+      - develop
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend - Build y pruebas
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Comprobar estilo del código
+        run: npm run lint
+
+      - name: Compilar frontend
+        run: npm run build
+
+      - name: Ejecutar exclusivamente los tests seleccionados
+        run: |
+          npx vitest run \
+            src/tests/api.test.js \
+            src/tests/admin-requests.test.jsx \
+            src/tests/auth-routing.test.jsx \
+            src/tests/initial-screen.test.jsx \
+            src/tests/patient-activation-service.test.js \
+            src/tests/useSortableData.test.js \
+            src/tests/reports-features.test.jsx \
+            src/tests/report-validated-menus.test.jsx \
+            src/tests/report-service.test.jsx \
+            src/tests/report-2-service.test.js \
+            src/tests/report-2.test.jsx \
+            src/tests/report-4-service.test.js \
+            src/tests/report-4.test.jsx \
+            src/tests/report-5-service.test.js \
+            src/tests/report-5.test.jsx \
+            src/tests/report-6-1.test.jsx \
+            src/tests/report-6-2.test.jsx \
+            src/tests/report-6n-service.test.js \
+            src/tests/report-6-3.test.jsx
