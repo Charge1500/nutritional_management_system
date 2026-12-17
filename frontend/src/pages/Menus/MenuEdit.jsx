@@ -61,7 +61,7 @@ export const MenuEdit = () => {
       }
     };
 
-    setCargando(true);
+
     cargarMenu();
 
     return () => {
