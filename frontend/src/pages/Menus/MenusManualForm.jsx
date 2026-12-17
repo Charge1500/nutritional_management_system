@@ -13,10 +13,6 @@ import FieldError from "../../components/FieldError";
 
 import { useApiError } from "../../hooks/useApiError";
 
-import {
-  obtenerTodasLasDietas,
-  obtenerDietaPorId,
-} from "../../services/dietService";
 import { obtenerDatosNuevoMenuManual, obtenerDietaParaMenuManual } from "../../services/facades/menusFacade";
 import { crearMenuManual } from "../../services/menuService";
 
