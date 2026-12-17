@@ -72,6 +72,7 @@ La API local se sirve en `http://localhost:8000`; su documentación interactiva 
 - [Guía del frontend](frontend/README.md): dependencias y configuración del cliente web.
 - [Planificación y evaluación del proyecto](docs/Project_Plan.pdf): planificación por hitos, metodología seguida, comparación de las arquitecturas.
 - [Diseño de la base de datos](docs/Database_Plan.pdf): Análisis y reformulación enriquecedora de los requerimientos funcionales e informacionales del sistema, MERX, especificación de las restricciones de integridad establecidas y/o detectadas, valoración de la corrección del diseño de la base de datos.
+- [Informe técnico final](docs/RAM_L2_Informe_Tecnico.pdf): alcance, objetivos, requerimientos funcionales, no funcionales y de entorno, casos de uso, arquitectura, patrones, pruebas, diseño del modelo de datos, gestión de riesgos y más, del proyecto.
 
 Los detalles de arquitectura, decisiones de diseño, flujos principales y guías de configuración están en la **wiki del repositorio**. El README es solo un punto de entrada rápido; para información exhaustiva, dirígete a la [Wiki](https://github.com/Charge1500/nutritional_management_system/wiki).
 
