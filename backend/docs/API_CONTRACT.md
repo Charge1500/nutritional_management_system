@@ -147,6 +147,8 @@ Códigos de negocio:
 | Código | HTTP | Significado |
 |---|---|---|
 | `CREDENCIALES_INVALIDAS` | 401 | Identificador o contraseña incorrectos |
+| `LIMITE_LOGIN` | 429 | Se superó el límite de cinco intentos consecutivos por identificador y dirección IP |
+| `LIMITADOR_NO_DISPONIBLE` | 503 | No se pudo aplicar el límite de intentos porque Redis no responde |
 | `CUENTA_PENDIENTE` | 403 | La cuenta aún no está activada |
 | `CUENTA_NO_PENDIENTE` | 409 | La cuenta no está pendiente de activación |
 | `EMAIL_EN_USO` | 409 | Ya existe un usuario con ese correo |
@@ -358,7 +360,11 @@ Para cada módulo se indica el rol y qué recibe y devuelve. «Servicio actual»
                "edad": 34, "sala": "Sala A", "estado_cuenta": "activa" } }
 ```
 
-Errores: `CREDENCIALES_INVALIDAS` (401), `CUENTA_PENDIENTE` (403).
+Errores: `CREDENCIALES_INVALIDAS` (401), `CUENTA_PENDIENTE` (403), `LIMITE_LOGIN` (429),
+`LIMITADOR_NO_DISPONIBLE` (503).
+Tras cinco intentos fallidos para el mismo identificador y dirección IP, nuevos intentos se bloquean
+durante 15 minutos desde el último intento. Un inicio de sesión correcto limpia el contador. Si Redis
+no responde, el inicio de sesión falla temporalmente en lugar de omitir el control de intentos.
 
 ### 6.2 Usuarios y pacientes
 
@@ -914,5 +920,6 @@ Donde dos peticiones simultáneas podrían saltarse una comprobación (por ejemp
 | 1.3 | 2026-12-15 | `GET /solicitudes` permite al administrador consultar todas las solicitudes; `recibidas=true` conserva el filtro de solicitudes dirigidas al usuario actual |
 | 1.4 | 2026-12-15 | El administrador puede consultar todos los menús (`GET /menus`, con o sin `id_dieta`, y `GET /menus/{id}`) y todas las dietas guardadas con `autorizadas=true`. No se amplía su acceso a las rutas de asignaciones, consumos ni valoraciones individuales |
 | 1.5 | 2026-12-15 | Se corrigen las solicitudes de revalorización del seed y se repara el estado de solicitudes pendientes que ya tienen una valoración enlazada |
+| 1.6 | 2026-12-16 | Se valida el contenido mínimo de la ficha nutricional y se limita el inicio de sesión tras cinco intentos fallidos por identificador e IP; se documentan `LIMITE_LOGIN` y el comportamiento cuando Redis no responde |
 
 Todo cambio en rutas, campos o códigos de error se anota aquí y se avisa al otro equipo antes de integrarlo.

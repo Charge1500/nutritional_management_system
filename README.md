@@ -55,12 +55,13 @@ Requisitos: Git, Docker Desktop, Python 3.12 o superior y Node.js 20 o superior.
 3. En otra terminal, instala y arranca el frontend:
 
    ```powershell
+   Copy-Item frontend\.env.example frontend\.env
    cd frontend
    npm install
    npm run dev -- --port 5173 --strictPort
    ```
 
-   Si hace falta configurar la dirección de la API, crea `frontend\.env` con `VITE_API_URL=http://localhost:8000/api/v1`. Consulta también la [guía del frontend](frontend/README.md).
+   El archivo `frontend\.env` configura la URL necesaria para conectar el cliente con la API. Consulta también la [guía del frontend](frontend/README.md).
 
 La API local se sirve en `http://localhost:8000`; su documentación interactiva está en `http://localhost:8000/docs`. El frontend usa `http://localhost:5173`.
 

@@ -8,7 +8,13 @@ from app.core.postgres import engine
 from app.main import app
 from tests.conftest import _login
 
-SHEET = {"informacion_nutricional": {"descripcion": "Prueba", "calorias": 10}}
+SHEET = {
+    "informacion_nutricional": {
+        "descripcion": "Prueba",
+        "calorias_totales": 10,
+        "macronutrientes": {"proteinas": 2, "carbohidratos": 3, "grasas": 1},
+    }
+}
 COLLECTION = "ficha_nutricional"
 
 
@@ -24,11 +30,6 @@ def clean_sheets(mongo_fake):
     mongo_fake[COLLECTION].delete_many({})
     yield
     mongo_fake[COLLECTION].delete_many({})
-
-
-@pytest.fixture()
-def admin(client):
-    return _login(client, "marta.quesada@menus.local")
 
 
 @pytest.fixture()
@@ -66,8 +67,14 @@ def test_save_and_read_sheet(client, creador_alimento5, paciente):
 
 def test_save_replaces_the_whole_sheet(client, creador_alimento5, paciente):
     client.put("/api/v1/alimentos/5/ficha", json=SHEET, headers=creador_alimento5)
-    second = {"informacion_nutricional": {"proteinas": 3}}
-    client.put("/api/v1/alimentos/5/ficha", json=second, headers=creador_alimento5)
+    second = {
+        "informacion_nutricional": {
+            "calorias_totales": 20,
+            "macronutrientes": {"proteinas": 3, "carbohidratos": 4, "grasas": 1},
+        }
+    }
+    response = client.put("/api/v1/alimentos/5/ficha", json=second, headers=creador_alimento5)
+    assert response.status_code == 200
     assert client.get("/api/v1/alimentos/5/ficha", headers=paciente).json() == {"id_alimento": 5, **second}
 
 
@@ -84,7 +91,30 @@ def test_sheet_for_missing_food(client, creador_alimento5):
 
 def test_empty_sheet_is_invalid(client, creador_alimento5):
     r = client.put("/api/v1/alimentos/5/ficha", json={"informacion_nutricional": {}}, headers=creador_alimento5)
-    assert r.status_code == 422 and "informacion_nutricional" in r.json()["campos"]
+    assert r.status_code == 422
+    assert "informacion_nutricional.calorias_totales" in r.json()["campos"]
+    assert "informacion_nutricional.macronutrientes" in r.json()["campos"]
+
+
+@pytest.mark.parametrize(
+    "information,field",
+    [
+        ({"calorias_totales": -1, "macronutrientes": {"proteinas": 1, "carbohidratos": 2, "grasas": 3}},
+         "informacion_nutricional.calorias_totales"),
+        ({"calorias_totales": 1, "macronutrientes": {"proteinas": 1, "carbohidratos": -2, "grasas": 3}},
+         "informacion_nutricional.macronutrientes.carbohidratos"),
+        ({"calorias_totales": 1, "macronutrientes": {"proteinas": True, "carbohidratos": 2, "grasas": 3}},
+         "informacion_nutricional.macronutrientes.proteinas"),
+    ],
+)
+def test_required_nutritional_values_are_validated(client, creador_alimento5, information, field):
+    response = client.put(
+        "/api/v1/alimentos/5/ficha",
+        json={"informacion_nutricional": information},
+        headers=creador_alimento5,
+    )
+    assert response.status_code == 422
+    assert field in response.json()["campos"]
 
 
 # --------------------------------------------- la ficha dentro del detalle del alimento
@@ -117,15 +147,15 @@ def test_sheet_endpoint_fails_when_mongo_is_down(client, paciente):
 
 
 # ------------------------------------------------- borrar el alimento borra su ficha
-def test_deleting_a_food_deletes_its_sheet(client, admin, creador_alimento5, mongo_fake, clean_test_foods):
+def test_deleting_a_food_deletes_its_sheet(client, creador_alimento5, mongo_fake, clean_test_foods):
     food_id = _create_test_food(client, creador_alimento5, "TEST borrar ficha")
     client.put(f"/api/v1/alimentos/{food_id}/ficha", json=SHEET, headers=creador_alimento5)
     assert mongo_fake[COLLECTION].find_one({"id_alimento": food_id}) is not None
-    assert client.delete(f"/api/v1/alimentos/{food_id}", headers=admin).status_code == 204
+    assert client.delete(f"/api/v1/alimentos/{food_id}", headers=creador_alimento5).status_code == 204
     assert mongo_fake[COLLECTION].find_one({"id_alimento": food_id}) is None
 
 
-def test_deleting_a_food_works_when_mongo_is_down(client, admin, creador_alimento5, clean_test_foods):
+def test_deleting_a_food_works_when_mongo_is_down(client, creador_alimento5, clean_test_foods):
     food_id = _create_test_food(client, creador_alimento5, "TEST mongo caido")
     app.dependency_overrides[get_mongo_db] = lambda: BrokenMongo()
-    assert client.delete(f"/api/v1/alimentos/{food_id}", headers=admin).status_code == 204
+    assert client.delete(f"/api/v1/alimentos/{food_id}", headers=creador_alimento5).status_code == 204

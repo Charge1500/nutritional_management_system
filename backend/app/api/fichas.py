@@ -32,4 +32,6 @@ def save_sheet(
     mongo_db: Database = Depends(get_mongo_db),
     user: dict = Depends(require_role("nutricionista")),
 ):
-    return ficha_service.save_sheet(db, mongo_db, user, food_id, data.informacion_nutricional)
+    return ficha_service.save_sheet(
+        db, mongo_db, user, food_id, data.informacion_nutricional.model_dump()
+    )

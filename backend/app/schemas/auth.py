@@ -4,7 +4,7 @@ EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
 
 class LoginIn(BaseModel):
-    identificador: str = Field(min_length=1)
+    identificador: str = Field(min_length=1, max_length=150)
     contrasena: str = Field(min_length=1, max_length=72)
 
 

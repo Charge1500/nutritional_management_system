@@ -214,6 +214,44 @@ describe('Protección y navegación por rol', () => {
     await expectRole('admin');
   });
 
+  it('un administrador puede consultar menús y dietas sin controles de edición', async () => {
+    const user = userEvent.setup();
+    setSession('admin');
+
+    renderAt('/nutricionista/menus');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Menús' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Dietas' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /generar menú/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Mis menús' }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Dietas' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Dietas nutricionales' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /crear dieta/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('un administrador no puede acceder a la creación de dietas o menús', async () => {
+    setSession('admin');
+
+    renderAt('/jefe/dietas/nueva');
+
+    await expectPath(ROLE_HOME.admin);
+    await expectRole('admin');
+  });
+
   it('un nutricionista conserva el acceso a sus menús', async () => {
     setSession('nutricionista');
 
@@ -221,6 +259,15 @@ describe('Protección y navegación por rol', () => {
 
     await expectPath('/nutricionista/menus');
     await expectRole('nutricionista');
+  });
+
+  it('el enlace antiguo de menús del jefe vuelve al listado compartido', async () => {
+    setSession('jefe');
+
+    renderAt('/jefe/menus');
+
+    await expectPath('/nutricionista/menus');
+    await expectRole('jefe');
   });
 
   it.each([
