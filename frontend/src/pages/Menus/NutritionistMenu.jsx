@@ -4,10 +4,8 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { obtenerMenus } from "../../services/menuService";
-import {
-  obtenerTodasLasDietas,
-  obtenerDietasAutorizadas,
-} from "../../services/dietService";
+
+import { obtenerDietasParaListadoMenu } from "../../services/facades/menusFacade";
 
 import { MenuCard } from "../../components/nutritionist/MenuCard";
 import { Button } from "../../components/Button";
@@ -60,9 +58,7 @@ export const NutritionistMenu = () => {
         setCargandoDietas(true);
         limpiarErroresDietas();
 
-        const respuesta = esJefe
-          ? await obtenerTodasLasDietas()
-          : await obtenerDietasAutorizadas();
+        const respuesta = await obtenerDietasParaListadoMenu()
 
         if (componenteActivo) {
           setDietas(respuesta);

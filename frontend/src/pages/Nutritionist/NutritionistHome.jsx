@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { obtenerDietasAutorizadas } from "../../services/dietService";
 
-import { DietCard } from "../../components/nutritionist/DietCard";
+import { DietCard } from "../../components/diets/DietCard"; 
 import { Card } from "../../components/Card";
 import { useAuth } from "../../hooks/useAuth";
 import { useApiError } from "../../hooks/useApiError";

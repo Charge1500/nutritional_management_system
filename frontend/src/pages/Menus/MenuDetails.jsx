@@ -398,6 +398,33 @@ const gestionarAsignacion = async (datosAsignacion) => {
     setAsignando(false);
   }
 };
+// Interpreta las restricciones alimentarias de la dieta.
+const obtenerTipoRestriccion = (restriccion) => {
+  const minima = Number(restriccion.cantidad_minima);
+  const maxima = Number(restriccion.cantidad_maxima);
+
+  if (minima === 1 && maxima === 1) {
+    return {
+      nombre: "Obligatorio",
+      descripcion: "Este alimento debe estar presente en el menú.",
+      estilo: "bg-green-50 text-green-700",
+    };
+  }
+
+  if (minima === 0 && maxima === 0) {
+    return {
+      nombre: "Prohibido",
+      descripcion: "Este alimento no puede aparecer en el menú.",
+      estilo: "bg-red-50 text-red-700",
+    };
+  }
+
+  return {
+    nombre: "No especificado",
+    descripcion: `Mínimo: ${minima} · Máximo: ${maxima}`,
+    estilo: "bg-amber-50 text-amber-700",
+  };
+};
 
   return (
     <section className="space-y-6">
@@ -661,49 +688,60 @@ const gestionarAsignacion = async (datosAsignacion) => {
         )}
       </Card>
 
-      {/* Restricciones alimentarias de la dieta */}
-      <Card className="space-y-5">
-        <div>
-          <h2 className="text-lg font-semibold text-health-700">
-            Restricciones alimentarias
-          </h2>
+     {/* Restricciones alimentarias de la dieta */}
+<Card className="space-y-5">
+  <div>
+    <h2 className="text-lg font-semibold text-health-700">
+      Restricciones alimentarias
+    </h2>
 
-          <p className="mt-1 text-sm text-content-muted">
-            Límites de consumo establecidos por la dieta asociada a este menú.
-          </p>
-        </div>
+    <p className="mt-1 text-sm text-content-muted">
+      Alimentos que deben incluirse o excluirse del menú según la dieta asociada.
+    </p>
+  </div>
 
-        {restricciones.length > 0 ? (
-          <div className="divide-y divide-gray-100 border-t border-gray-100">
-            {restricciones.map((restriccion, index) => (
-              <div
-                key={restriccion.alimento?.id_alimento || index}
-                className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+  {restricciones.length > 0 ? (
+    <div className="divide-y divide-gray-100 border-t border-gray-100">
+      {restricciones.map((restriccion, index) => {
+        const tipo = obtenerTipoRestriccion(restriccion);
+
+        const idAlimento =
+          restriccion.id_alimento ??
+          restriccion.alimento?.id_alimento;
+
+        return (
+          <div
+            key={idAlimento ?? index}
+            className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="min-w-0">
+              <h3 className="font-medium text-content">
+                {restriccion.alimento?.nombre_alimento ||
+                  `Alimento ${idAlimento ?? ""}`}
+              </h3>
+
+              <p className="mt-1 text-sm text-content-muted">
+                {tipo.descripcion}
+              </p>
+            </div>
+
+            <div className="flex shrink-0">
+              <span
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold ${tipo.estilo}`}
               >
-                <div>
-                  <h3 className="font-medium text-content">
-                    {restriccion.alimento?.nombre_alimento || "Alimento no disponible"}
-                  </h3>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <span className="rounded-lg bg-background px-3 py-2 text-xs font-medium text-content">
-                    Mínimo: {restriccion.cantidad_minima ?? "No establecido"}
-                  </span>
-
-                  <span className="rounded-lg bg-background px-3 py-2 text-xs font-medium text-content">
-                    Máximo: {restriccion.cantidad_maxima ?? "No establecido"}
-                  </span>
-                </div>
-              </div>
-            ))}
+                {tipo.nombre}
+              </span>
+            </div>
           </div>
-        ) : (
-          <p className="rounded-lg bg-background p-4 text-sm text-content-muted">
-            Esta dieta no tiene restricciones alimentarias registradas.
-          </p>
-        )}
-      </Card>
+        );
+      })}
+    </div>
+  ) : (
+    <p className="rounded-lg bg-background p-4 text-sm text-content-muted">
+      Esta dieta no tiene restricciones alimentarias registradas.
+    </p>
+  )}
+</Card>
 
       {/* Alimentos */}
       <Card className="space-y-5">

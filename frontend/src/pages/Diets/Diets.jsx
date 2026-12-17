@@ -5,7 +5,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { obtenerTodasLasDietas } from "../../services/dietService";
 import { useApiError } from "../../hooks/useApiError";
 
-import { DietCard } from "../../components/nutritionist/DietCard";
+import { DietCard } from "../../components/diets/DietCard"; 
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import ApiError from "../../components/ApiError";

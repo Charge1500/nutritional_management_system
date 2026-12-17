@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 
+
 import { AssignNutritionistsModal } from "../../components/Head/AssignNutritionistsModal";
 import { DietNutritionists } from "../../components/diets/DietNutritionists";
 
@@ -132,7 +133,7 @@ export const DietDetails = () => {
       }
     };
 
-  
+
     cargarDatos();
 
     return () => {
@@ -172,7 +173,7 @@ export const DietDetails = () => {
 
     if (id && (esJefe || esNutricionista)) {
       cargarPacientes();
-    } 
+    }
 
     return () => {
       componenteActivo = false;
@@ -229,7 +230,7 @@ export const DietDetails = () => {
 
     if (id && puedeVerDieta) {
       cargarDisponibilidad();
-    } 
+    }
     return () => {
       componenteActivo = false;
     };
@@ -300,13 +301,40 @@ export const DietDetails = () => {
     }
   };
 
-    const puedeGestionar = esJefe &&
+  const puedeGestionar = esJefe &&
     !cargandoPacientes &&
     !errorPacientes &&
-    pacientes.length === 0 ;
+    pacientes.length === 0;
   const grupos = dieta?.grupos ?? [];
   const restricciones = dieta?.restricciones ?? [];
 
+
+  const obtenerTipoRestriccion = (restriccion) => {
+    const minima = Number(restriccion.cantidad_minima);
+    const maxima = Number(restriccion.cantidad_maxima);
+
+    if (minima === 1 && maxima === 1) {
+      return {
+        nombre: "Obligatorio",
+        descripcion: "Debe estar presente en el menú.",
+        estilo: "bg-green-50 text-green-700",
+      };
+    }
+
+    if (minima === 0 && maxima === 0) {
+      return {
+        nombre: "Prohibido",
+        descripcion: "No puede aparecer en el menú.",
+        estilo: "bg-red-50 text-red-700",
+      };
+    }
+
+    return {
+      nombre: "No especificado",
+      descripcion: `Puede o no parecer`,
+      estilo: "bg-amber-50 text-amber-700",
+    };
+  };
 
   if (cargando) {
     return (
@@ -408,17 +436,13 @@ export const DietDetails = () => {
               Editar dieta
             </Button>
 
-            <button
-              type="button"
-              onClick={() => {
-                limpiarErrorEliminacion();
-                setModalEliminarAbierto(true);
-              }}
+            <Button
+              onClick={handleEliminar}
+              variant="food"
               disabled={eliminando}
-              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Eliminar dieta
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -440,8 +464,8 @@ export const DietDetails = () => {
 
           <span
             className={`rounded-full px-3 py-1 text-xs font-medium ${dieta.estado === "guardado"
-                ? "bg-green-100 text-green-700"
-                : "bg-slate-100 text-slate-700"
+              ? "bg-green-100 text-green-700"
+              : "bg-slate-100 text-slate-700"
               }`}
           >
             {dieta.estado === "guardado" ? "Guardado" : "Borrador"}
@@ -563,85 +587,103 @@ export const DietDetails = () => {
         )}
       </Card>
 
-      {/* Restricciones alimentarias. */}
-      <Card className="space-y-4">
+
+      {/* Restricciones alimentarias */}
+      <Card className="space-y-5">
         <div>
           <h2 className="text-lg font-semibold text-content">
             Restricciones alimentarias
           </h2>
 
           <p className="mt-1 text-sm text-content-muted">
-            Cantidades mínimas y máximas definidas para los alimentos.
+            Alimentos que deben estar presentes o que no pueden aparecer
+            en los menús de esta dieta.
           </p>
         </div>
 
         {restricciones.length === 0 ? (
-          <p className="text-sm text-content-muted">
-            No hay restricciones alimentarias registradas.
-          </p>
+          <div className="rounded-xl border border-dashed border-border bg-background px-4 py-8 text-center">
+            <p className="font-medium text-content">
+              No hay restricciones alimentarias
+            </p>
+
+            <p className="mt-1 text-sm text-content-muted">
+              Esta dieta no tiene alimentos obligatorios ni prohibidos.
+            </p>
+          </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-gray-200 text-content-muted">
-                  <th className="px-4 py-3 font-medium">
-                    Alimento
-                  </th>
+          <div className="space-y-3">
+            {restricciones.map((restriccion) => {
+              const tipo = obtenerTipoRestriccion(restriccion);
 
-                  <th className="px-4 py-3 font-medium">
-                    Cantidad mínima
-                  </th>
+              const idAlimento =
+                restriccion.id_alimento ??
+                restriccion.alimento?.id_alimento;
 
-                  <th className="px-4 py-3 font-medium">
-                    Cantidad máxima
-                  </th>
+              return (
+                <div
+                  key={idAlimento}
+                  className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-food-50 text-food-700">
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        className="h-5 w-5"
+                        aria-hidden="true"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M4 12h16M12 4v16"
+                        />
+                      </svg>
+                    </div>
 
-                  <th className="px-4 py-3 font-medium">
-                    Acciones
-                  </th>
-                </tr>
-              </thead>
+                    <div className="min-w-0">
+                      <p className="font-medium text-content">
+                        {restriccion.alimento?.nombre_alimento ??
+                          `Alimento ${idAlimento}`}
+                      </p>
 
-              <tbody>
-                {restricciones.map((restriccion) => (
-                  <tr
-                    key={`${dieta.id_dieta}-${restriccion.alimento?.id_alimento}`}
-                    className="border-b border-gray-100 last:border-0"
-                  >
-                    <td className="px-4 py-3 font-medium text-content">
-                      {restriccion.alimento?.nombre_alimento ?? "—"}
-                    </td>
+                      <p className="mt-1 text-xs text-content-muted">
+                        {tipo.descripcion}
+                      </p>
+                    </div>
+                  </div>
 
-                    <td className="px-4 py-3 text-content">
-                      {restriccion.cantidad_minima ?? "—"}{" "}
-                      {restriccion.unidad_medida}
-                    </td>
+                  <div className="flex items-center justify-between gap-3 sm:justify-end">
+                    <span
+                      className={`inline-flex w-fit rounded-full px-3 py-1.5 text-xs font-semibold ${tipo.estilo}`}
+                    >
+                      {tipo.nombre}
+                    </span>
 
-                    <td className="px-4 py-3 text-content">
-                      {restriccion.cantidad_maxima ?? "—"}{" "}
-                      {restriccion.unidad_medida}
-                    </td>
-
-                    <td className="px-4 py-3">
+                    {idAlimento && (
                       <button
                         type="button"
                         onClick={() =>
                           navigate(
-                            `/nutricionista/alimentos/${restriccion.alimento?.id_alimento}`
+                            `/nutricionista/alimentos/${idAlimento}`
                           )
                         }
                         className="whitespace-nowrap text-xs font-medium text-health-600 hover:text-health-700 hover:underline"
                       >
-                        Ver detalles →
+                        Ver alimento →
                       </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </Card>
+
 
       {/* Acción para diseñar un menú. */}
       {esNutricionista && (

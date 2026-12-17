@@ -185,83 +185,100 @@ export const NutritionistBossHome = () => {
       </div>
 
       {/* Menús pendientes */}
-      <Card className="space-y-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-lg font-semibold text-health-700">
-              Menús pendientes de aprobación
-            </h2>
+    
+<Card className="space-y-5">
+  {/* Encabezado */}
+  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div>
+      <h2 className="text-lg font-semibold text-health-700">
+        Menús pendientes de aprobación
+      </h2>
+      <p className="mt-1 text-sm text-content-muted">
+        Revisa y aprueba los menús enviados por los nutricionistas.
+      </p>
+    </div>
 
-            <p className="mt-1 text-sm text-content-muted">
-              Revisa los menús enviados por los nutricionistas.
-            </p>
-          </div>
+    <span className="inline-flex w-fit items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-700">
+      <span className="h-2 w-2 rounded-full bg-amber-500" />
+      {pendientes.length} pendientes
+    </span>
+  </div>
 
-          <Badge status="pendiente" />
-        </div>
-
-        {pendientes.length > 0 ? (
-          <div className="divide-y divide-gray-100 border-t border-gray-100">
-            {pendientes.map((menu) => (
-              <div
-                key={menu.id_menu}
-                className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+  {/* Contenido */}
+  {pendientes.length > 0 ? (
+    <div className="space-y-3">
+      {pendientes.map((menu) => (
+        <div
+          key={menu.id_menu}
+          className="group flex flex-col gap-4 rounded-xl border border-gray-100 bg-surface p-4 transition-all hover:border-health-200 hover:shadow-sm sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex min-w-0 items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-health-50 text-health-700">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-5 w-5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="1.7"
               >
-                <div className="min-w-0">
-                  <h3 className="font-medium text-content">
-                    {menu.nombre_menu}
-                  </h3>
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"
+                />
+              </svg>
+            </div>
 
-                  <p className="mt-1 text-sm capitalize text-content-muted">
-                    {menu.tipo_comida ||
-                      "Tipo de comida no especificado"}
-                  </p>
+            <div className="min-w-0">
+              <h3 className="truncate font-semibold text-content">
+                {menu.nombre_menu}
+              </h3>
 
-                  <p className="mt-1 text-xs text-content-muted">
-                    Creado el{" "}
-                    {formatearFecha(menu.fecha_creacion) ||
-                      "fecha no disponible"}
-                  </p>
-                </div>
+              <p className="mt-1 text-sm text-content-muted">
+                {menu.creador?.nombre || "Nutricionista no especificado"}
+              </p>
 
-                <div className="flex shrink-0 items-center gap-3">
-                  <Badge status={menu.estado_menu} />
-
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      navigate(
-                        `/nutricionista/menus/${menu.id_menu}`
-                      )
-                    }
-                  >
-                    Revisar
-                  </Button>
-                </div>
-              </div>
-            ))}
+              <p className="mt-1 text-xs text-content-muted">
+                Creado el{" "}
+                {formatearFecha(menu.fecha_creacion) ||
+                  "Fecha no disponible"}
+              </p>
+            </div>
+             <Badge status={menu.estado_menu} />
           </div>
-        ) : (
-          <div className="rounded-lg bg-background p-6 text-center">
-            <p className="font-medium text-content">
-              No hay menús pendientes
-            </p>
 
-            <p className="mt-1 text-sm text-content-muted">
-              Todos los menús registrados han sido revisados.
-            </p>
+          <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
+           
+
+            <Button
+              variant="health"
+              onClick={() =>
+                navigate(`/nutricionista/menus/${menu.id_menu}`)
+              }
+            >
+              Revisar
+            </Button>
           </div>
-        )}
-
-        <div className="border-t border-gray-100 pt-4">
-          <Button
-            variant="health"
-            onClick={() => navigate("/nutricionista/menus")}
-          >
-            Ver todos los menús
-          </Button>
         </div>
-      </Card>
+      ))}
+    </div>
+  ) : (
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 py-10 text-center">
+      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-green-50 text-green-600">
+        <span className="text-xl">✓</span>
+      </div>
+
+      <p className="font-medium text-content">
+        No hay menús pendientes
+      </p>
+      <p className="mt-1 text-sm text-content-muted">
+        Todos los menús enviados han sido revisados.
+      </p>
+    </div>
+  )}
+</Card>
+
 
       {/* Accesos rápidos */}
       <div>

@@ -9,7 +9,7 @@ export const PatientSelect = ({
   cargando = false,
 }) => {
   const opciones = [
-    { value: "", label: "Todos los pacientes" },
+    { value: "", label: "---" },
     ...pacientes.map((paciente) => ({
       value: String(paciente.id_usuario),
       label: paciente.nombre,
