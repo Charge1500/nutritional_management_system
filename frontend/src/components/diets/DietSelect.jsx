@@ -11,7 +11,7 @@ export const DietSelect = ({
 }) => {
   const opciones = [
     ...(incluirTodas
-      ? [{ value: "todas", label: "Todas las dietas" }]
+      ? [{ value: "todas", label: "---" }]
       : []),
     ...dietas.map((dieta) => ({
       value: String(dieta.id_dieta),

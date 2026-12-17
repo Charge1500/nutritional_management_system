@@ -15,8 +15,8 @@ import { obtenerAlimentos } from "../foodService";
 // Obtiene toda la información necesaria para mostrar
 // los detalles de un menú y su dieta asociada.
 export const obtenerDetallesMenu = async (idMenu) => {
-  const menu =  obtenerMenuPorId(idMenu);
-  const dieta = obtenerDietaPorId(menu.id_dieta);
+  const menu =  await obtenerMenuPorId(idMenu);
+  const dieta = await obtenerDietaPorId(menu.id_dieta);
 
   return {
     menu,
