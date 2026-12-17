@@ -2,11 +2,12 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 
 import {
-  obtenerDietasAutorizadas,
-  obtenerMisPacientes,
-} from "../../services/dietService";
+  obtenerDatosPacientesNutricionista,
+} from "../../services/facades/nutritionistPatientFacade";
 
-import { obtenerMenusAsignados } from "../../services/asignacionService";
+import {
+  obtenerAsignacionesPaciente,
+} from "../../services/facades/nutritionistAssignmentsFacade";
 
 import { useApiError } from "../../hooks/useApiError";
 import ApiError from "../../components/ApiError";
@@ -34,80 +35,43 @@ const NutritionistAssignments = () => {
 
   // Reintentos
   const [reintentoDietas, setReintentoDietas] = useState(0);
-  const [reintentoPacientes, setReintentoPacientes] = useState(0);
   const [reintentoAsignaciones, setReintentoAsignaciones] = useState(0);
 
   const { error, manejarError, limpiarErrores } = useApiError();
 
-  // Cargar dietas autorizadas.
-  useEffect(() => {
-    let componenteActivo = true;
+  // Carga las dietas autorizadas y los pacientes.
+useEffect(() => {
+  let componenteActivo = true;
 
-    const cargarDietas = async () => {
-      await Promise.resolve();
+  const cargarDatos = async () => {
+    try {
+      const { dietas: datosDietas, pacientes: datosPacientes } =
+        await obtenerDatosPacientesNutricionista();
 
-      if (!componenteActivo) return;
-
-      try {
-        const datos = await obtenerDietasAutorizadas();
-
-        if (componenteActivo) {
-          setDietas(datos);
-        }
-      } catch (err) {
-        const errorNormalizado = manejarError(err);
-
-        if (componenteActivo && errorNormalizado.tipo !== "cancelacion") {
-          setOrigenError("dietas");
-        }
-      } finally {
-        if (componenteActivo) {
-          setCargandoDietas(false);
-        }
+      if (componenteActivo) {
+        setDietas(datosDietas);
+        setPacientes(datosPacientes);
       }
-    };
+    } catch (err) {
+      const errorNormalizado = manejarError(err);
 
-    cargarDietas();
-
-    return () => {
-      componenteActivo = false;
-    };
-  }, [reintentoDietas, manejarError]);
-
-  // Cargar pacientes de todas las dietas autorizadas.
-  useEffect(() => {
-    let componenteActivo = true;
-
-    const cargarPacientes = async () => {
-      await Promise.resolve();
-
-      if (!componenteActivo) return;
-
-      try {
-        const datos = await obtenerMisPacientes();
-
-        if (componenteActivo) {
-          setPacientes(datos);
-        }
-      } catch (err) {
-        const errorNormalizado = manejarError(err);
-
-        if (componenteActivo && errorNormalizado.tipo !== "cancelacion") {
-          setOrigenError("pacientes");
-        }
-      } finally {
-        if (componenteActivo) {
-          setCargandoPacientes(false);
-        }
+      if (componenteActivo && errorNormalizado.tipo !== "cancelacion") {
+        setOrigenError("inicial");
       }
-    };
+    } finally {
+      if (componenteActivo) {
+        setCargandoDietas(false);
+        setCargandoPacientes(false);
+      }
+    }
+  };
 
-    cargarPacientes();
+  cargarDatos();
 
-    return () => {
-      componenteActivo = false;
-    };
-  }, [reintentoPacientes, manejarError]);
+  return () => {
+    componenteActivo = false;
+  };
+}, [reintentoDietas, manejarError]);
 
   // Filtrar pacientes según la dieta seleccionada.
   const pacientesFiltrados = useMemo(() => {
@@ -143,10 +107,10 @@ const NutritionistAssignments = () => {
             ? {}
             : { id_dieta: Number(idDieta) };
 
-        const datos = await obtenerMenusAsignados(
-          Number(idPaciente),
-          filtros
-        );
+       const datos = await obtenerAsignacionesPaciente(
+  Number(idPaciente),
+  filtros
+);
 
         if (componenteActivo) {
           setAsignaciones(datos);
@@ -214,16 +178,11 @@ const NutritionistAssignments = () => {
     setOrigenError(null);
 
     switch (origenError) {
-      case "dietas":
-        setCargandoDietas(true);
-        setReintentoDietas((actual) => actual + 1);
-        break;
-
-      case "pacientes":
-        setCargandoPacientes(true);
-        setReintentoPacientes((actual) => actual + 1);
-        break;
-
+   case "inicial":
+  setCargandoDietas(true);
+  setCargandoPacientes(true);
+  setReintentoDietas((actual) => actual + 1);
+  break;
       case "asignaciones":
         setCargandoAsignaciones(true);
         setReintentoAsignaciones((actual) => actual + 1);
