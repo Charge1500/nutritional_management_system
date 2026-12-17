@@ -91,13 +91,11 @@ export function AppRoutes() {
             <Route path="/nutricionista/alimentos" element={<NutritionistFood />} />
             <Route path="/nutricionista/alimentos/nuevo" element={<FoodForm />} />
             <Route path="/nutricionista/alimentos/:id/editar" element={<FoodForm />} />
-            <Route path="/nutricionista/menus" element={<NutritionistMenu />} />
             <Route path="/nutricionista/menus/nuevo" element={<MenusAutomaticForm />} />
             <Route
               path="/nutricionista/alimentos/:id/ficha"
               element={<NutritionalInfoForm />}
             />
-            <Route path="/nutricionista/menus/:id" element={<MenuDetails />} />
             <Route path="/nutricionista/menus/:id/editar" element={<MenuEdit />} />
             <Route path="/nutricionista/valoraciones" element={<NutritionistValorations />} />
             <Route path="/nutricionista/valoraciones/nuevo" element={<NutritionistValoracionForm />} />
@@ -106,7 +104,6 @@ export function AppRoutes() {
               path="/nutricionista/solicitudes/:idSolicitud/atender"
               element={<AttendRevaluation />}
             />
-            <Route path="/nutricionista/dietas/:id" element={<DietDetails />} />
             <Route path="/nutricionista/alimentos/:id" element={<FoodDetails />} />
             <Route path="/nutricionista/asignaciones" element={<NutritionistAssignments />} />
             <Route path="/nutricionista/asignaciones/:id" element={<AssignmentDetails/>}/>
@@ -122,13 +119,26 @@ export function AppRoutes() {
 
             {/* Creación manual de menús */}
             <Route path="/jefe/menus/nuevo/manual" element={<MenusManualForm />} />
+            <Route
+              path="/jefe/menus"
+              element={<Navigate to="/nutricionista/menus" replace />}
+            />
 
-            <Route path="/jefe/dietas" element={<Diets />} />
             <Route path="/jefe/dietas/nueva" element={<DietForm />} />
 
             <Route path="/jefe/grupos" element={<NutritionGroups />} />
             <Route path="/jefe/grupos/nuevo" element={<GroupForm />} />
           </Route>
+
+          {/* Catálogos de consulta para administración; las acciones de edición
+              permanecen limitadas por rol en sus pantallas y en la API. */}
+          <Route element={<ProtectedRoute allowedRoles={[ROLES.NUTRICIONISTA, ROLES.JEFE, ROLES.ADMIN]} />}>
+            <Route path="/nutricionista/menus" element={<NutritionistMenu />} />
+            <Route path="/nutricionista/menus/:id" element={<MenuDetails />} />
+            <Route path="/nutricionista/dietas/:id" element={<DietDetails />} />
+            <Route path="/jefe/dietas" element={<Diets />} />
+          </Route>
+
           {/*Rutas exclusivas para Admin*/}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.ADMIN]} />}>
             <Route path="/admin" element={<AdminHome />} />

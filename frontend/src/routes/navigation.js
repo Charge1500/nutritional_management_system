@@ -47,6 +47,8 @@ export const NAV_LINKS_BY_ROLE = Object.freeze({
     { name: 'Usuarios', path: '/admin/usuarios' },
     { name: 'Activación de cuentas', path: '/admin/usuarios/pendientes' },
     { name: 'Duplicados de alimentos', path: '/admin/alimentos' },
+    { name: 'Menús', path: '/nutricionista/menus' },
+    { name: 'Dietas', path: '/jefe/dietas' },
     { name: 'Reportes', path: '/reportes' },
     { name: 'Solicitudes', path: '/admin/solicitudes' },
   ],

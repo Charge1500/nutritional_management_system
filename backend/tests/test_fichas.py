@@ -27,11 +27,6 @@ def clean_sheets(mongo_fake):
 
 
 @pytest.fixture()
-def admin(client):
-    return _login(client, "marta.quesada@menus.local")
-
-
-@pytest.fixture()
 def clean_test_foods():
     yield
     with engine.connect() as c:
@@ -117,15 +112,15 @@ def test_sheet_endpoint_fails_when_mongo_is_down(client, paciente):
 
 
 # ------------------------------------------------- borrar el alimento borra su ficha
-def test_deleting_a_food_deletes_its_sheet(client, admin, creador_alimento5, mongo_fake, clean_test_foods):
+def test_deleting_a_food_deletes_its_sheet(client, creador_alimento5, mongo_fake, clean_test_foods):
     food_id = _create_test_food(client, creador_alimento5, "TEST borrar ficha")
     client.put(f"/api/v1/alimentos/{food_id}/ficha", json=SHEET, headers=creador_alimento5)
     assert mongo_fake[COLLECTION].find_one({"id_alimento": food_id}) is not None
-    assert client.delete(f"/api/v1/alimentos/{food_id}", headers=admin).status_code == 204
+    assert client.delete(f"/api/v1/alimentos/{food_id}", headers=creador_alimento5).status_code == 204
     assert mongo_fake[COLLECTION].find_one({"id_alimento": food_id}) is None
 
 
-def test_deleting_a_food_works_when_mongo_is_down(client, admin, creador_alimento5, clean_test_foods):
+def test_deleting_a_food_works_when_mongo_is_down(client, creador_alimento5, clean_test_foods):
     food_id = _create_test_food(client, creador_alimento5, "TEST mongo caido")
     app.dependency_overrides[get_mongo_db] = lambda: BrokenMongo()
-    assert client.delete(f"/api/v1/alimentos/{food_id}", headers=admin).status_code == 204
+    assert client.delete(f"/api/v1/alimentos/{food_id}", headers=creador_alimento5).status_code == 204
