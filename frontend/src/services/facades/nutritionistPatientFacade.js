@@ -1,7 +1,7 @@
 import {
   obtenerMisPacientes,
   obtenerDietasAutorizadas,
-  obtenerPacientesDeDieta,
+
 } from "../dietService";
 
 import {
@@ -18,10 +18,7 @@ export const obtenerDatosPacientesNutricionista = async () => {
   return { dietas, pacientes };
 };
 
-// Obtiene los pacientes asociados a una dieta.
-export const obtenerPacientesPorDieta = (idDieta) => {
-  return obtenerPacientesDeDieta(idDieta);
-};
+
 
 // Obtiene los consumos de un paciente.
 export const obtenerConsumosPaciente = (idPaciente) => {
