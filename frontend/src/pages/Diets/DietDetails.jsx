@@ -727,7 +727,7 @@ export const DietDetails = () => {
                 variant="health"
                 onClick={() =>
                   navigate(
-                    `/nutricionista/menus/nuevo?id_dieta=${dieta.id_dieta}`
+                    `/nutricionista/menus/nuevo`
                   )
                 }
                 className="w-full gap-2 sm:w-auto"

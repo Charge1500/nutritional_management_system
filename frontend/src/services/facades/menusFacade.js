@@ -37,7 +37,7 @@ export const obtenerPacientesParaAsignarMenu = async (idDieta) => {
 // Obtiene las dietas autorizadas para el nutricionista
 // que ha iniciado sesión.
 export const obtenerDatosNuevoMenuAutomatico = async () => {
-  const dietas = obtenerDietasAutorizadas();
+  const dietas = await obtenerDietasAutorizadas();
 
   return {
     dietas,
@@ -50,7 +50,7 @@ export const obtenerGruposDeDietaParaMenu = async (idDieta) => {
     return [];
   }
 
-  const dieta = obtenerDietaPorId(idDieta);
+  const dieta = await obtenerDietaPorId(idDieta);
 
   return dieta.grupos || [];
 };
