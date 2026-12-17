@@ -9,7 +9,7 @@ import { ROLES } from "../../data/roles";
 
 import { obtenerDetallesMenu } from "../../services/facades/menusFacade";
 
-import MenuManualEditForm from "../Head/MenuManualEditForm";
+import MenuManualEditForm from "../Menus/MenuManualEditForm";
 import MenuAutomaticEditForm from "./MenuAutomaticEditForm";
 
 import { Button } from "../../components/Button";
